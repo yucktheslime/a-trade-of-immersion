@@ -10,6 +10,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 /**
@@ -37,6 +38,22 @@ public final class OpenAiBackend implements AiBackend {
             AiReply r = AiReply.parse(s);
             return r.say();
         });
+    }
+
+    /**
+     * With villager actions offered, the model answers in JSON ({@code {"say": .., "actions": [..]}}) and the action
+     * list is added to the system prompt; without, this is {@link #villagerLine}.
+     */
+    @Override
+    public CompletableFuture<AiReply> villagerTurn(VillagerRequest req) {
+        List<String> acts = req.actions() == null ? List.of() : req.actions();
+        if (acts.isEmpty()) return villagerLine(req).thenApply(AiReply::text);
+        String system = req.system() + "\nYou can also act, only when it fits what you say. Answer ONLY with JSON: "
+                + "{\"say\": \"what you say\", \"actions\": [{\"action\": \"name\", \"value\": \"argument if any\"}]}. "
+                + "Leave actions empty unless you really do it. Possible actions:\n"
+                + dev.yucktheslime.tradeofimmersion.villager.McaActions.promptList(acts)
+                + (req.mayStaySilent() ? "If you would rather stay out of it, use \"say\": \"(silent)\" and no actions.\n" : "");
+        return complete(system, req.user(), true).thenApply(AiReply::parse);
     }
 
     private CompletableFuture<String> complete(String system, String user, boolean json) {

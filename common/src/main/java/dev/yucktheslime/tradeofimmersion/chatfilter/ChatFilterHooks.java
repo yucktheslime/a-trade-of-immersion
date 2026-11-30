@@ -41,6 +41,7 @@ public final class ChatFilterHooks {
         LifecycleEvent.SERVER_STARTED.register(s -> {
             COOLDOWN.clear();
             CONVERSATIONS.clear();
+            dev.yucktheslime.tradeofimmersion.villager.GroupTalk.clear();
             McaChatAi.detectAndLog();
         });
     }
@@ -81,7 +82,10 @@ public final class ChatFilterHooks {
                 NpcMemoryStore.get().event(c.id(), "heard", speaker + " said: " + text);
             }
         }
-        if (!cfg.chatFilterEnabled) return;
+        if (!cfg.chatFilterEnabled) {
+            dev.yucktheslime.tradeofimmersion.villager.GroupTalk.overhear(player, speaker + " said: " + text, Set.of());
+            return;
+        }
 
         ChatFilterSettings settings = settings(cfg);
         Set<UUID> hearing = new HashSet<>();
@@ -91,6 +95,13 @@ public final class ChatFilterHooks {
         RouteDecision d = ChatRouter.route(
                 ChatRouter.Channel.PUBLIC_CHAT, text, nearby, null, continued,
                 settings, COOLDOWN, now, McaChatAi.enabled());
+
+        // MCA villagers in earshot remember the line too (the addressed NPC keeps it in its own conversation)
+        Set<UUID> addressed = new HashSet<>();
+        if (d.action() == RouteDecision.Action.AI_TURN) for (ChatCandidate t : d.targets()) addressed.add(t.id());
+        String heardAs = addressed.size() == 1 && d.targets().size() == 1 ? speaker + " said to " + d.targets().get(0).name() + ": " + text
+                : speaker + " said: " + text;
+        dev.yucktheslime.tradeofimmersion.villager.GroupTalk.overhear(player, heardAs, addressed);
 
         switch (d.action()) {
             case AI_TURN -> {

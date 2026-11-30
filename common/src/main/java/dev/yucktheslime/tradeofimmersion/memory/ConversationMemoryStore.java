@@ -121,8 +121,19 @@ public final class ConversationMemoryStore {
             log.villagerName = villagerName;
             log.entries.add(new Entry(System.currentTimeMillis(), gameTime, speaker, companionName, text));
             int max = Math.max(10, ToiConfig.get().maxLogEntries);
+            if (speaker == Speaker.OVERHEARD) {
+                // overheard lines never crowd out the villager's own conversations
+                int heard = 0;
+                for (Entry e : log.entries) if (e.speaker == Speaker.OVERHEARD) heard++;
+                for (int i = 0; i < log.entries.size() && heard > MAX_OVERHEARD; i++) {
+                    if (log.entries.get(i).speaker == Speaker.OVERHEARD) {
+                        log.entries.remove(i--);
+                        heard--;
+                    }
+                }
+            }
             while (log.entries.size() > max) log.entries.remove(0);
-            log.exchangesByCompanion.merge(companionName, speaker == Speaker.VILLAGER ? 1 : 0, Integer::sum);
+            if (speaker != Speaker.OVERHEARD) log.exchangesByCompanion.merge(companionName, speaker == Speaker.VILLAGER ? 1 : 0, Integer::sum);
         }
         dirty.add(villager);
     }
@@ -135,8 +146,42 @@ public final class ConversationMemoryStore {
             for (int i = log.entries.size() - 1; i >= 0 && out.size() < n; i--) {
                 Entry e = log.entries.get(i);
                 if (companionName != null && !companionName.equals(e.companion)) continue;
+                if (e.speaker == Speaker.OVERHEARD) {
+                    out.add(0, "(overheard) " + e.text);
+                    continue;
+                }
                 String who = e.speaker == Speaker.VILLAGER ? log.villagerName : e.companion;
                 out.add(0, who + ": " + e.text);
+            }
+        }
+        return out;
+    }
+
+    /** Partner key under which lines a villager only overheard are kept (never a real name: names have no '~'). */
+    public static final String OVERHEARD_KEY = "~heard";
+    /** Max overheard lines kept per villager log. */
+    public static final int MAX_OVERHEARD = 20;
+
+    /**
+     * Something this villager overheard nearby ({@code text} already says who said it to whom). Kept in the same log
+     * under {@link #OVERHEARD_KEY}, so it never shows up as something said to the villager in a one-on-one prompt.
+     */
+    public void overheard(UUID villager, String villagerName, String text, long gameTime) {
+        if (villager == null || text == null || text.isBlank()) return;
+        append(villager, villagerName, OVERHEARD_KEY, Speaker.OVERHEARD, text, gameTime);
+    }
+
+    /** The last {@code n} lines this villager overheard within {@code maxAgeMs} (0 = any age), oldest first. */
+    public List<String> recentOverheard(UUID villager, int n, long maxAgeMs) {
+        VillagerLog log = log(villager);
+        List<String> out = new ArrayList<>();
+        long now = System.currentTimeMillis();
+        synchronized (log) {
+            for (int i = log.entries.size() - 1; i >= 0 && out.size() < n; i--) {
+                Entry e = log.entries.get(i);
+                if (e.speaker != Speaker.OVERHEARD) continue;
+                if (maxAgeMs > 0 && now - e.realTimeMs > maxAgeMs) break;
+                out.add(0, e.text);
             }
         }
         return out;
@@ -184,7 +229,8 @@ public final class ConversationMemoryStore {
         return log;
     }
 
-    public enum Speaker { COMPANION, VILLAGER }
+    /** COMPANION is the other side (a companion or a player); OVERHEARD a line the villager only heard nearby (0.6.3). */
+    public enum Speaker { COMPANION, VILLAGER, OVERHEARD }
 
     public static final class VillagerLog {
         public int version = 1;

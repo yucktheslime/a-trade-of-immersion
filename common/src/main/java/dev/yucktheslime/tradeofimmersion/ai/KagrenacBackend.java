@@ -310,7 +310,7 @@ public final class KagrenacBackend implements AiBackend {
         return new AiReply(AiReply.clean(say), actions, List.of(), new KagrenacTrace(requestId, session(), npcId, returned, rejected));
     }
 
-    private String check(JsonObject a, String n, String npcId, List<String> offered, int count) {
+    private static String check(JsonObject a, String n, String npcId, List<String> offered, int count) {
         if (count > 4) return "more than 4 actions";
         for (String key : a.keySet()) if (!key.equals("name") && !key.equals("args")) return "unexpected field " + key;
         if (!offered.contains(n)) return "not on the game's allowlist";
@@ -392,6 +392,72 @@ public final class KagrenacBackend implements AiBackend {
         body.add("offered_actions", new JsonArray());
         body.addProperty("text", cut(req.line(), 1000));
         return post("turn.php", body).thenApply(o -> o.has("reply") ? AiReply.clean(o.get("reply").getAsString()) : "");
+    }
+
+    /**
+     * A villager turn that may act (0.6.3): offers the protocol names for the request's villager actions
+     * ({@code McaActions#protocolNames}; against a plain Kagrenac template only follow_player and hold_position) and
+     * validates the returned actions like a companion turn's before mapping them to villager actions.
+     */
+    @Override
+    public CompletableFuture<AiReply> villagerTurn(VillagerRequest req) {
+        List<String> acts = req.actions() == null ? List.of() : req.actions();
+        String npcId = villagerId(req.villagerId());
+        JsonObject body = base("mcv", npcId, req.villagerName(), req.companionName());
+        body.add("context", context(req.context()));
+        List<String> offered = villagerOffered(acts, minecraftServer());
+        JsonArray off = new JsonArray();
+        offered.forEach(off::add);
+        body.add("offered_actions", off);
+        body.addProperty("text", cut(req.line(), 1000));
+        String requestId = body.get("request_id").getAsString();
+        return post("turn.php", body).thenApply(o -> parseVillagerReply(o, requestId, npcId, offered));
+    }
+
+    /** Protocol names a villager turn offers: the mapped villager actions, template-only names on a plain server. */
+    static List<String> villagerOffered(List<String> villagerActions, boolean minecraftServer) {
+        List<String> out = new ArrayList<>();
+        for (String n : dev.yucktheslime.tradeofimmersion.villager.McaActions.protocolNames(villagerActions)) {
+            if (out.size() >= MAX_OFFERED_ACTIONS) break;
+            if (!minecraftServer && !TEMPLATE_ACTIONS.contains(n)) continue;
+            if (!out.contains(n)) out.add(n);
+        }
+        return out;
+    }
+
+    /** The villager reply: its line, and its actions validated (offered, at most 4, no repeats, plain argument) and mapped. */
+    static AiReply parseVillagerReply(JsonObject o, String requestId, String npcId, List<String> offered) {
+        String reply = o.has("reply") && o.get("reply").isJsonPrimitive() ? o.get("reply").getAsString() : "";
+        List<JsonObject> actions = new ArrayList<>();
+        List<String> returned = new ArrayList<>();
+        List<KagrenacTrace.Rejected> rejected = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        if (o.get("actions") instanceof JsonArray arr) {
+            for (JsonElement e : arr) {
+                if (!e.isJsonObject()) continue;
+                JsonObject a = e.getAsJsonObject();
+                String n = a.has("name") && a.get("name").isJsonPrimitive() ? a.get("name").getAsString() : "";
+                if (n.isEmpty()) continue;
+                if (!seen.add(n)) {
+                    if (!rejected.stream().anyMatch(r -> r.name().equals(n))) rejected.add(new KagrenacTrace.Rejected(n, "name repeated in reply"));
+                    actions.removeIf(x -> n.equals(x.get("_proto").getAsString()));
+                    continue;
+                }
+                returned.add(n);
+                String why = check(a, n, npcId, offered, seen.size());
+                String value = a.has("args") && a.get("args").isJsonObject() && a.getAsJsonObject("args").has("value")
+                        ? a.getAsJsonObject("args").get("value").getAsString().trim() : "";
+                if (why == null && dev.yucktheslime.tradeofimmersion.villager.McaActions.protocolNeedsValue(n) && value.isEmpty()) why = "missing argument";
+                JsonObject mapped = why == null ? dev.yucktheslime.tradeofimmersion.villager.McaActions.fromProtocol(n, value) : null;
+                if (why == null && mapped == null) why = "not a villager action";
+                if (why != null) {
+                    rejected.add(new KagrenacTrace.Rejected(n, why));
+                    continue;
+                }
+                actions.add(mapped);
+            }
+        }
+        return new AiReply(AiReply.clean(reply), actions, List.of(), new KagrenacTrace(requestId, session(), npcId, returned, rejected));
     }
 
     // ------------------------------------------------------------------ cancel / result / events / bios / decision

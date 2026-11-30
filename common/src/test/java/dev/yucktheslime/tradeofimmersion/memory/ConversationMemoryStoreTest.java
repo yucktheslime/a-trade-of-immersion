@@ -34,4 +34,24 @@ class ConversationMemoryStoreTest {
             ConversationMemoryStore.onAccess = id -> { };
         }
     }
+
+    @Test
+    void overheardLinesStayOutOfOneOnOneHistoryAndAreCapped(@TempDir Path dir) {
+        ConversationMemoryStore store = ConversationMemoryStore.get();
+        UUID w = UUID.fromString("00000000-0000-0000-0000-0000000000cc");
+        try {
+            store.open(dir);
+            store.append(w, "Ada", "Steve", ConversationMemoryStore.Speaker.COMPANION, "hello Ada", 1);
+            for (int i = 0; i < ConversationMemoryStore.MAX_OVERHEARD + 5; i++) store.overheard(w, "Ada", "Steve said to Tom: line " + i, 2);
+            store.append(w, "Ada", "Steve", ConversationMemoryStore.Speaker.VILLAGER, "hi Steve", 3);
+            assertEquals(List.of("Steve: hello Ada", "Ada: hi Steve"), store.recentLines(w, "Steve", 10));
+            List<String> heard = store.recentOverheard(w, 100, 0);
+            assertEquals(ConversationMemoryStore.MAX_OVERHEARD, heard.size());
+            assertEquals("Steve said to Tom: line " + (ConversationMemoryStore.MAX_OVERHEARD + 4), heard.get(heard.size() - 1));
+            assertEquals(List.of("Steve said to Tom: line " + (ConversationMemoryStore.MAX_OVERHEARD + 4)), store.recentOverheard(w, 1, 60_000));
+            assertTrue(store.recentLines(w, null, 3).get(1).startsWith("(overheard) "));
+        } finally {
+            store.close();
+        }
+    }
 }

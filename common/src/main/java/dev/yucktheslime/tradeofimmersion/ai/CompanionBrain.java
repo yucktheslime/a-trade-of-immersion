@@ -157,6 +157,21 @@ public final class CompanionBrain {
                 + "\nAnswer them with \"say\" (they hear you), or use talk_to_villager to continue, or end the conversation.", "villager_line", 0));
     }
 
+    /**
+     * Group conversations (0.6.3): the companion overheard its owner talking with another NPC and may join in with one
+     * line (or stay quiet). Runs as an "overheard" event turn, so its reply never starts another join.
+     */
+    public static void onOverheard(CompanionEntity c, String text) {
+        AiBudget.noteInteraction(c.getUUID());
+        request(c, new Pending("", text, "overheard", 0));
+    }
+
+    /** Whether this companion is thinking about a turn or has one waiting. */
+    public static boolean busy(UUID id) {
+        State s = STATES.get(id);
+        return s != null && (s.inFlight || s.pending != null);
+    }
+
     private static void request(CompanionEntity c, Pending p) {
         if (!ToiConfig.get().enabled || c.getServer() == null) return;
         State s = STATES.computeIfAbsent(c.getUUID(), k -> new State());
@@ -267,6 +282,12 @@ public final class CompanionBrain {
             if (p.speaker != null && p.speaker.startsWith("villager:")) {
                 dev.yucktheslime.tradeofimmersion.villager.VillagerTalk.companionReplied(c, r.say(), r.actions().stream()
                         .anyMatch(a -> a.has("action") && a.get("action").getAsString().equals("talk_to_villager")));
+            }
+            if (p.eventType == null && p.speaker != null && !p.speaker.isBlank() && !p.speaker.startsWith("villager:") && c.getServer() != null) {
+                // a player's line answered: villagers nearby overhear it, and one may join in (group conversations)
+                var pl = c.getServer().getPlayerList().getPlayerByName(p.speaker);
+                dev.yucktheslime.tradeofimmersion.villager.GroupTalk.overhear(c, c.name() + " said to " + p.speaker + ": " + r.say(), java.util.Set.of(c.getUUID()));
+                if (pl != null) dev.yucktheslime.tradeofimmersion.villager.GroupTalk.afterReply(pl, c, c.name(), p.trigger, r.say());
             }
         }
         for (AiReply.Learn l : r.learn()) {

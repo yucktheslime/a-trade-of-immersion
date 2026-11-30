@@ -120,38 +120,103 @@ public final class VillagerTalk {
         }
         ToiConfig cfg = ToiConfig.get();
         VillagerProfile prof = McaVillagerUtil.profile(v, p);
+        List<String> acts = cfg.villagerActions ? McaActions.allowed(cfg.villagerAllowedActions) : List.of();
         String system = "You are " + vName + ", a villager in a Minecraft village (MCA). " + prof.describe()
                 + "\nA player named " + who + " is talking to you. "
                 + "Answer in character, in at most " + cfg.villagerReplyMaxWords + " words, as plain spoken text on one line. "
                 + "Let your personality, mood and how much you like " + who + " show. Never mention being an AI.";
         List<String> history = ConversationMemoryStore.get().recentLines(v.getUUID(), who, cfg.historyLinesInPrompt);
-        String user = "Earlier conversation:\n" + String.join("\n", history) + "\n\n" + who + " says: " + message + "\nYour reply:";
+        List<String> heard = cfg.villagerOverhear
+                ? ConversationMemoryStore.get().recentOverheard(v.getUUID(), Math.max(0, Math.min(4, cfg.groupOverheardLinesInPrompt)), GroupTalk.OVERHEARD_MAX_AGE_MS)
+                : List.of();
+        String user = "Earlier conversation:\n" + String.join("\n", history) + "\n\n"
+                + (heard.isEmpty() ? "" : "Overheard nearby a moment ago:\n" + String.join("\n", heard) + "\n\n")
+                + who + " says: " + message + "\nYour reply:";
         Map<String, String> ctx = new LinkedHashMap<>();
         ctx.put("profession", prof.profession());
         ctx.put("personality", prof.personality());
         ctx.put("mood", prof.mood());
         ctx.put("speaker_owner", who);
         ctx.put("speaker_kind", "player");
+        if (!heard.isEmpty()) ctx.put("overheard", GroupTalk.cut(String.join(" | ", heard.subList(Math.max(0, heard.size() - 2), heard.size())), 200));
         MinecraftServer srv = p.getServer();
         UUID vid = v.getUUID(), pid = p.getUUID();
-        LlmQueue.get().submit(() -> CompanionBrain.active().villagerLine(new VillagerRequest(vid.toString(), vName, who, system, user, message, ctx)))
-                .whenComplete((line, err) -> srv.execute(() -> {
+        VillagerRequest req = new VillagerRequest(vid.toString(), vName, who, system, user, message, ctx, acts, false);
+        LlmQueue.get().submit(() -> CompanionBrain.active().villagerTurn(req))
+                .whenComplete((reply, err) -> srv.execute(() -> {
                     VillagerEntityMCA vill = findVillager(srv, vid);
                     if (vill == null) return;
-                    if (err != null || line == null || line.isBlank()) {
+                    var pl = srv.getPlayerList().getPlayer(pid);
+                    String line = reply == null || reply.say() == null ? "" : reply.say();
+                    boolean hasActions = reply != null && !reply.actions().isEmpty();
+                    if (err != null || (line.isBlank() && !hasActions)) {
                         if (err != null) dev.yucktheslime.tradeofimmersion.util.QuietLog.warn("villager-line", "Villager line failed: {}", err.toString());
-                        var pl = srv.getPlayerList().getPlayer(pid);
                         if (pl != null) dev.yucktheslime.tradeofimmersion.dialogue.DialogueNet.info(pl, vName + " didn't answer (AI unavailable).");
                         return;
                     }
                     String clean = line.replaceAll("^\"|\"$", "").trim();
-                    dev.yucktheslime.tradeofimmersion.voice.VoiceSync.spoke(vill, dev.yucktheslime.tradeofimmersion.ai.KagrenacBackend.villagerId(vid.toString()),
-                            clean, "", prof.gender().isEmpty() ? "neutral" : prof.gender());
+                    if (!clean.isEmpty()) {
+                        dev.yucktheslime.tradeofimmersion.voice.VoiceSync.spoke(vill, dev.yucktheslime.tradeofimmersion.ai.KagrenacBackend.villagerId(vid.toString()),
+                                clean, "", prof.gender().isEmpty() ? "neutral" : prof.gender());
 
-                    McaVillagerUtil.say(vill, clean);
-                    dev.yucktheslime.tradeofimmersion.ai.KagrenacWorld.event("villager_spoke", null, vName + " (villager) told " + who + ": " + clean);
-                    ConversationMemoryStore.get().append(vid, vName, who, ConversationMemoryStore.Speaker.VILLAGER, clean, vill.level().getGameTime());
+                        McaVillagerUtil.say(vill, clean);
+                        dev.yucktheslime.tradeofimmersion.ai.KagrenacWorld.event("villager_spoke", null, vName + " (villager) told " + who + ": " + clean);
+                        ConversationMemoryStore.get().append(vid, vName, who, ConversationMemoryStore.Speaker.VILLAGER, clean, vill.level().getGameTime());
+                    }
+                    if (hasActions || (reply != null && reply.trace() != null)) runActions(vill, pl, vName, who, reply, acts);
+                    if (!clean.isEmpty()) {
+                        // bystanders hear the answer, and one of them may join in (group conversations)
+                        GroupTalk.overhear(vill, vName + " said to " + who + ": " + clean, java.util.Set.of(vid));
+                        if (pl != null) GroupTalk.afterReply(pl, vill, vName, message, clean);
+                    }
                 }));
+    }
+
+    /**
+     * Runs the villager actions of a reply through MCA ({@link McaVillagerActions}) for the player it answered, notes
+     * what happened in the villager's log, tells the player about refusals and reports outcomes to Kagrenac.
+     */
+    static void runActions(VillagerEntityMCA v, net.minecraft.server.level.ServerPlayer player, String vName, String who,
+                           dev.yucktheslime.tradeofimmersion.ai.AiReply reply, List<String> allowed) {
+        McaActions.Plan plan = McaActions.plan(reply.actions(), allowed, ToiConfig.get().villagerMaxActionsPerReply);
+        List<dev.yucktheslime.tradeofimmersion.action.ActionExecutor.Result> results = player == null
+                ? List.of() : McaVillagerActions.run(v, player, plan);
+        reportVillagerResults(reply, plan, results, player == null);
+        if (results.isEmpty()) return;
+        String note = McaVillagerActions.logNote(results.subList(Math.min(plan.rejected().size(), results.size()), results.size()));
+        if (!note.isEmpty()) {
+            ConversationMemoryStore.get().append(v.getUUID(), vName, who, ConversationMemoryStore.Speaker.VILLAGER, note, v.level().getGameTime());
+            dev.yucktheslime.tradeofimmersion.ai.KagrenacWorld.event("action_result", null, vName + " (villager) " + note);
+        }
+        for (int i = plan.rejected().size(); i < results.size(); i++) {
+            var r = results.get(i);
+            if (!r.ok()) dev.yucktheslime.tradeofimmersion.dialogue.DialogueNet.info(player, vName + ": " + r.text());
+        }
+        TradeOfImmersion.LOGGER.debug("Villager {} actions: {}", vName, results);
+    }
+
+    /** result.php for a villager turn: each returned protocol action as handled, rejected or failed. */
+    private static void reportVillagerResults(dev.yucktheslime.tradeofimmersion.ai.AiReply reply, McaActions.Plan plan,
+                                              List<dev.yucktheslime.tradeofimmersion.action.ActionExecutor.Result> results, boolean playerGone) {
+        if (reply.trace() == null) return;
+        var k = dev.yucktheslime.tradeofimmersion.ai.KagrenacWorld.kagrenac();
+        if (k == null) return;
+        Map<String, String[]> outcomes = new LinkedHashMap<>();
+        for (McaActions.Rejected r : plan.rejected()) {
+            if (!r.proto().isEmpty()) outcomes.putIfAbsent(r.proto(), new String[]{"rejected", r.reason()});
+        }
+        for (int j = 0; j < plan.actions().size(); j++) {
+            McaActions.Planned p = plan.actions().get(j);
+            if (p.proto().isEmpty()) continue;
+            int idx = plan.rejected().size() + j;
+            if (playerGone || idx >= results.size()) {
+                outcomes.putIfAbsent(p.proto(), new String[]{"failed", "the player left"});
+                continue;
+            }
+            var r = results.get(idx);
+            outcomes.putIfAbsent(p.proto(), new String[]{r.ok() ? "handled" : "failed", r.text()});
+        }
+        k.reportResults(reply.trace(), outcomes);
     }
 
     /** The companion answered a villager line out loud: pass it on unless it is continuing with an explicit talk action. */
@@ -163,7 +228,7 @@ public final class VillagerTalk {
         companionSpeaks(c, v, said, false);
     }
 
-    private static VillagerEntityMCA findVillager(MinecraftServer srv, UUID id) {
+    static VillagerEntityMCA findVillager(MinecraftServer srv, UUID id) {
         for (ServerLevel l : srv.getAllLevels()) {
             Entity e = l.getEntity(id);
             if (e instanceof VillagerEntityMCA v) return v;

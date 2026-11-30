@@ -181,6 +181,12 @@ If the real backend fails, the mock also answers during the cooldown (`aiFallbac
     (Parakeet in DwemerDistro, through Kagrenac) and says it to the NPC you look at. "Listening..." and
     "Transcribing..." show in the box. All keys can be changed in **Options → Controls → A Trade of Immersion**.
   - MCA villagers answer you through this mod's AI (with their MCA personality, mood and hearts).
+  - **Group conversations** (0.6.3): other MCA villagers standing nearby hear what you and the NPC say, and now and
+    then one joins in with a line of their own (more likely when you mention them by name). They can also stay
+    quiet. Your own companions nearby can chime in too. Who answers your line is unchanged; joiners only add to it.
+  - **Villagers can act on what they say** (0.6.3): "Follow me", "wait here", "you can go", "go home", "ride with me",
+    or a chore for a family or hired villager ("go fishing", "stop working"). The villager decides, and it runs
+    through MCA's own interaction commands, the same as the buttons in MCA's Interact screen.
   - Players without the mod, or with `dialogueBox` off, keep getting NPC lines in chat.
 - **Talk in chat:** normal chat still works.
   - A companion answers when you use its name ("Elara, follow me"), or when you are its owner and within 10 blocks.
@@ -338,6 +344,20 @@ written to the log the first time you press push-to-talk.
 | `eventAwarenessRadius`, `reactToEvents` | 32, true | which deaths and attacks companions notice and react to |
 | `maxMemoryEvents`, `memoryEventsInPrompt`, `chatLinesInPrompt` | 200, 15, 12 | memory size and how much goes into prompts |
 | `maxVillagerExchanges`, `villagerReplyMaxWords` | 3, 30 | companion ↔ villager conversations |
+
+**Group conversations and MCA villager actions (0.6.3)**
+
+| Key | Default | Meaning |
+|---|---|---|
+| `groupConversations` | true | after an NPC answers a player, MCA villagers nearby who heard it may join in with one line (same villager AI, MCA chat, MCA TTS). Off: only the addressed NPC answers |
+| `groupJoinMaxPerLine`, `groupJoinChance` | 1, 0.35 | at most this many joiners per line (0-3), and the chance anyone joins; a bystander the line names always gets the chance |
+| `groupJoinRadius` | 8 | blocks from the player or the addressed NPC (capped by `chatHearingRadius`) |
+| `groupJoinNpcCooldownSeconds`, `groupJoinGapSeconds` | 45, 12 | the same NPC does not join again for this long; after anyone joined a player's conversation nobody else joins it for this long |
+| `groupJoinCompanions` | true | your own companions nearby (not the one you talk to) may join too, through their normal AI turn |
+| `villagerOverhear`, `groupOverheardLinesInPrompt` | true, 6 | villagers in hearing range remember what they overhear (kept apart from their own conversations, 20 lines max each), and how much of it a joiner is given |
+| `villagerActions` | true | a villager's AI reply to a player may also act through MCA's own interaction commands |
+| `villagerAllowedActions` | all 8 | `follow`, `stay`, `wander` (MCA move), `go_home`, `ride_along`, `stop_riding`, `work` (harvesting, chopping, hunting or fishing) and `stop_working`; the last two only for family or hired villagers, like MCA's Work menu. Screens, items and relationship commands are never offered |
+| `villagerMaxActionsPerReply` | 2 | 1-3 |
 
 **Behavior and looks**
 

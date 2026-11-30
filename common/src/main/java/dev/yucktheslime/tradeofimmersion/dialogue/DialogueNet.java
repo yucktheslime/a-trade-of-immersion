@@ -148,6 +148,8 @@ public final class DialogueNet {
             return;
         }
         ChatFilterHooks.handleDialogueTalk(p, e, text);
+        // MCA villagers close by overhear it too (group conversations); the addressed NPC keeps it in its own log
+        dev.yucktheslime.tradeofimmersion.villager.GroupTalk.overhear(p, who + " said to " + target + ": " + text, Set.of(e.getUUID()));
         // other companions close by overhear it, like normal chat
         for (CompanionEntity c : p.level().getEntitiesOfClass(CompanionEntity.class, p.getBoundingBox().inflate(cfg.chatHearingRadius), c -> c != e && c.isAlive())) {
             NpcMemoryStore.get().event(c.getUUID(), "heard", who + " said to " + target + ": " + text);

@@ -122,4 +122,31 @@ public final class MockBackend implements AiBackend {
         else r = "Is that so? How interesting.";
         return CompletableFuture.completedFuture(r);
     }
+
+    /** Offline villager turn: the mock line, a joiner that only speaks up to questions, and keyword actions. */
+    @Override
+    public CompletableFuture<AiReply> villagerTurn(VillagerRequest req) {
+        String l = req.line() == null ? "" : req.line().toLowerCase(Locale.ROOT);
+        if (req.mayStaySilent()) {
+            return CompletableFuture.completedFuture(AiReply.text(l.contains("?") ? "If I may add something: I've wondered the same." : "(silent)"));
+        }
+        List<String> acts = req.actions() == null ? List.of() : req.actions();
+        List<JsonObject> out = new java.util.ArrayList<>();
+        String say = null;
+        if (acts.contains("follow") && l.contains("follow me")) {
+            out.add(act("follow"));
+            say = "Lead the way, " + req.companionName() + ".";
+        } else if (acts.contains("stay") && (l.contains("wait here") || l.contains("stay here"))) {
+            out.add(act("stay"));
+            say = "Alright, I'll wait here.";
+        } else if (acts.contains("wander") && (l.contains("you can go") || l.contains("stop following"))) {
+            out.add(act("wander"));
+            say = "Then I'll be on my way.";
+        } else if (acts.contains("go_home") && l.contains("go home")) {
+            out.add(act("go_home"));
+            say = "Yes, it's time I went home.";
+        }
+        if (say != null) return CompletableFuture.completedFuture(new AiReply(say, out, List.of()));
+        return villagerLine(req).thenApply(AiReply::text);
+    }
 }

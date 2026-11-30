@@ -298,6 +298,47 @@ public final class ToiConfig {
     /** Max words for an MCA villager line. */
     public int villagerReplyMaxWords = 30;
 
+    // ---- group conversations and MCA villager actions (0.6.3) ----
+    /**
+     * Group conversations: after an NPC answers a player (dialogue box, push-to-talk or addressed chat, also a
+     * continued conversation), MCA villagers nearby who heard it may join in with one line of their own, in
+     * character, through the same villager AI and MCA's villager chat (so MCA's TTS speaks it). Off: only the
+     * addressed NPC answers.
+     */
+    public boolean groupConversations = true;
+    /** Max bystanders who join after one line (0..3). */
+    public int groupJoinMaxPerLine = 1;
+    /** Chance (0..1) that a bystander joins after a line. A bystander the line names always gets the chance to answer. */
+    public double groupJoinChance = 0.35;
+    /** Blocks from the player or the addressed NPC within which a bystander can join (they still need to hear it). */
+    public double groupJoinRadius = 8.0;
+    /** The same NPC does not join a conversation again for this many seconds. */
+    public double groupJoinNpcCooldownSeconds = 45.0;
+    /** After someone joined a player's conversation, nobody else joins it for this many seconds. */
+    public double groupJoinGapSeconds = 12.0;
+    /** Nearby companions (not the one addressed) may join too, through their normal AI turn. */
+    public boolean groupJoinCompanions = true;
+    /** Overheard lines given to a joiner (and to a villager the player then talks to). */
+    public int groupOverheardLinesInPrompt = 6;
+    /**
+     * MCA villagers within {@link #chatHearingRadius} remember what they overhear (player lines, and AI lines of
+     * other NPCs), like companions already do. Needed for group conversations to have context.
+     */
+    public boolean villagerOverhear = true;
+    /**
+     * MCA villagers' AI replies to a player may also act, through MCA's own interaction commands (the ones MCA's
+     * Interact screen sends): see {@link #villagerAllowedActions}.
+     */
+    public boolean villagerActions = true;
+    /**
+     * Villager actions the AI may use: follow, stay, wander (MCA move), go_home, ride_along, stop_riding, work
+     * (harvesting, chopping, hunting or fishing; family or hired only, like MCA's Work menu) and stop_working
+     * (same). MCA commands that open screens, give or take items, or change relationships are never offered.
+     */
+    public java.util.List<String> villagerAllowedActions = new java.util.ArrayList<>(dev.yucktheslime.tradeofimmersion.villager.McaActions.DEFAULT_ALLOWED);
+    /** Max villager actions run from one reply (1..3). */
+    public int villagerMaxActionsPerReply = 2;
+
     /** Detect tamed companions / owned animals near the companion and tell it who owns them. */
     public boolean detectOwnedCompanions = true;
     /** Radius (blocks) scanned for owned entities when a conversation opens. */

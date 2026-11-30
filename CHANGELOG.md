@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.6.3 (2026-11-29): group conversations, and MCA villagers act on what they say
+- **Group conversations.** When an NPC answers a player (dialogue box, push-to-talk, or addressed public chat, also
+  a conversation that continues), MCA villagers standing nearby who heard it may join in with one line of their own.
+  The joiner goes through the same villager AI as a direct answer: its MCA profile (personality, mood, hearts with
+  the player), its conversation memory, MCA's villager chat (so MCA's realtime/online TTS speaks it, and the line
+  shows in the dialogue box) and TOI voice when `voiceEnabled` is on. Its prompt says who is present, what was just
+  said and what it overheard recently, and it may stay out of it by answering `(silent)`. Your own companions nearby
+  can join too, through a normal AI turn (`groupJoinCompanions`).
+- **Bounded.** One roll per answered line (`groupJoinChance` 0.35), at most `groupJoinMaxPerLine` (1) joiners, a gap
+  per conversation after anyone joined (`groupJoinGapSeconds` 12), a cooldown per NPC (`groupJoinNpcCooldownSeconds`
+  45), `groupJoinRadius` (8 blocks from the player or the addressed NPC, within hearing range), and only villagers
+  that can talk, are awake, are inside the AI budget, are not already thinking, while the LLM queue has no backlog
+  and the per-minute AI cap has room. A bystander the line or the answer names skips the chance roll (not the caps).
+  A joiner's line never starts another join. `ChatRouter`'s rules for who is addressed are unchanged.
+- **Villagers overhear.** MCA villagers within `chatHearingRadius` now remember what they overhear (player lines,
+  NPC answers, other joiners), like companions already did (`villagerOverhear`). It is kept in their conversation log
+  under its own key, at most 20 lines, so it never reads as something said to them; a villager you then talk to gets
+  the last few overheard lines in its prompt (Kagrenac: an `overheard` context entry).
+- **MCA villager actions.** A villager's AI answer to a player may now act, and every action runs through MCA
+  Reborn's own interaction handler (`VillagerCommandHandler#handle`, the same command MCA's Interact screen sends),
+  not a separate TOI system: `follow`, `stay`, `wander` (MCA move), `go_home`, `ride_along` / `stop_riding`
+  (MCA ridehorse), `work` (harvesting, chopping, hunting or fishing) and `stop_working`. Chores need a family
+  (not a baby) or hired villager, like MCA's Work menu. Trade, inventory, gifts, divorce, procreate, adopt, hire,
+  execute/pardon, slap, sethome/setworkplace and the like are never offered, even if a config lists them. Replies are
+  validated like companion actions (allowlist `villagerAllowedActions`, `villagerMaxActionsPerReply` 2, no repeats,
+  one movement action per reply); refusals show in the dialogue box, what the villager did is noted in its log and
+  sent to Kagrenac (`action_result`, and `result.php` for Kagrenac turns). Companions keep `ActionExecutor`.
+- **Kagrenac.** Villager turns now send `offered_actions`, reusing `follow_player`, `hold_position`, `mount`,
+  `dismount`, `farm`, `chop` and `stop_job` (already in the shipped server allowlist, so no server change is needed
+  for those) plus new catalog names `wander`, `go_home` and `mca_chore` (add them to the server's `allowed_actions`;
+  `config.example.php` lists them). A plain Kagrenac template only gets follow and stay. OpenAI-compatible backends get
+  the action list and answer in JSON; the mock understands "follow me", "wait here", "you can go" and "go home".
+- Tests: `McaActions` (MCA command mapping, aliases, forbidden commands, allowlist, plan validation and caps,
+  Kagrenac protocol mapping), `GroupJoinPolicy` (chance, eligibility, mentions, caps, cooldowns, gap, queue backlog,
+  distance weighting, silence), Kagrenac villager reply validation, and overheard memory.
+
 ## 0.6.2 (2026-11-27): each female NPC gets one bust model, TOI's or mcabp's, and both jiggle
 - **One bust model per female NPC.** The first time a female NPC is seen (a new spawn, or an existing NPC the first
   time it loads) it is rolled once between **`toi`** (this mod's Body Shapes bust and its own jiggle) and **`mcabp`**
