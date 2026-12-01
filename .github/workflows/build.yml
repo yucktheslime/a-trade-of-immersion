@@ -18,6 +18,9 @@ jobs:
       - name: Server Minime and TXT2VEC tests (local stub)
         run: php kagrenac-server/scripts/test_minime_txt2vec.php
 
+      - name: Server repeat guard and spoken-event tests
+        run: php kagrenac-server/tests/repeat_guard_test.php
+
       - name: Server plugin tests
         run: php kagrenac-server/tests/plugins_test.php
 

@@ -51,7 +51,28 @@ public final class CompanionBrain {
         int gen;
     }
 
-    private record Pending(String speaker, String trigger, String eventType, int depth) {
+    /**
+     * {@code nudge} and {@code lastSaid} are set only on a repeat-guard retry (0.6.4): the one-time note for the prompt
+     * and the reply the first answer repeated.
+     */
+    private record Pending(String speaker, String trigger, String eventType, int depth, String nudge, String lastSaid) {
+        Pending(String speaker, String trigger, String eventType, int depth) {
+            this(speaker, trigger, eventType, depth, null, null);
+        }
+
+        /** A player's own line (not an event, not a villager): the turns the repeat guard watches. */
+        boolean playerLine() {
+            return eventType == null && speaker != null && !speaker.isBlank() && !speaker.startsWith("villager:");
+        }
+    }
+
+    /** The companion's newest line in its chat memory, or null. */
+    static String lastSaid(CompanionEntity c) {
+        var chat = NpcMemoryStore.get().recentChat(c.getUUID(), 20);
+        for (int i = chat.size() - 1; i >= 0; i--) {
+            if (c.name().equals(chat.get(i).who())) return chat.get(i).text();
+        }
+        return null;
     }
 
     public static void reload() {
@@ -211,11 +232,12 @@ public final class CompanionBrain {
     private static void run(CompanionEntity c, State s, Pending p) {
         TurnRequest req;
         try {
-            req = PromptBuilder.build(c, p.speaker, p.trigger, p.eventType);
+            req = PromptBuilder.build(c, p.speaker, p.trigger, p.eventType, p.nudge);
         } catch (Exception e) {
             TradeOfImmersion.LOGGER.error("Prompt build failed", e);
             return;
         }
+        String lastSaid = !p.playerLine() ? null : p.lastSaid != null ? p.lastSaid : lastSaid(c);
         s.inFlight = true;
         s.lastTurn = System.currentTimeMillis();
         int gen = ++s.gen;
@@ -269,9 +291,36 @@ public final class CompanionBrain {
             } else {
                 ok++;
                 if (b == backend) dev.yucktheslime.tradeofimmersion.util.QuietLog.clear("ai-turn");
+                if (r != null && lastSaid != null) {
+                    r = guardRepeat(live, s, p, r, lastSaid, b);
+                    if (r == null) return; // asked once more
+                }
             }
             apply(live, r, p);
         }));
+    }
+
+    /**
+     * Repeat guard (0.6.4) for a player's line: a reply the same as or nearly the same as the companion's previous line
+     * is asked for once more with a note (unless Kagrenac already retried it, or the AI budget or per-minute cap says
+     * no); a reply that still repeats keeps its actions but is not spoken. Returns null when a retry was started.
+     */
+    private static AiReply guardRepeat(CompanionEntity c, State s, Pending p, AiReply r, String lastSaid, AiBackend b) {
+        boolean serverRetried = b instanceof KagrenacBackend k && k.has("repeat_guard");
+        RepeatGuard.Verdict v = RepeatGuard.verdict(r.say(), lastSaid, p.nudge == null ? 0 : 1, serverRetried, true);
+        if (v == RepeatGuard.Verdict.SPEAK) return r;
+        if (v == RepeatGuard.Verdict.RETRY && r.actions().isEmpty() && AiBudget.isActive(c) && takeSlot(System.currentTimeMillis())) {
+            TradeOfImmersion.LOGGER.info("{} repeated its last line; asking once more", c.name());
+            run(c, s, new Pending(p.speaker, p.trigger, null, p.depth, RepeatGuard.nudge(lastSaid), lastSaid));
+            return null;
+        }
+        TradeOfImmersion.LOGGER.info("{} repeated its last line again; the line was dropped", c.name());
+        if (r.actions().isEmpty() && c.getServer() != null) {
+            var pl = c.getServer().getPlayerList().getPlayerByName(p.speaker);
+            if (pl != null) dev.yucktheslime.tradeofimmersion.dialogue.DialogueNet.info(pl, c.name()
+                    + " only repeated what they said before (line dropped). Try saying it another way.");
+        }
+        return new AiReply("", r.actions(), r.learn(), r.trace());
     }
 
     private static void apply(CompanionEntity c, AiReply r, Pending p) {

@@ -62,6 +62,14 @@ public final class PromptBuilder {
     }
 
     public static TurnRequest build(CompanionEntity c, String speaker, String trigger, String eventType) {
+        return build(c, speaker, trigger, eventType, null);
+    }
+
+    /**
+     * {@code nudge} (0.6.4) is the repeat guard's one-time note: it is added after the player's line in the prompt
+     * (and in the line Kagrenac receives) but never saved in the companion's chat memory.
+     */
+    public static TurnRequest build(CompanionEntity c, String speaker, String trigger, String eventType, String nudge) {
         ToiConfig cfg = ToiConfig.get();
         Map<String, String> ctx = TurnRequest.ctx();
         StringBuilder u = new StringBuilder();
@@ -156,20 +164,38 @@ public final class PromptBuilder {
             for (var e : events) u.append("- ").append(ago(now - e.time())).append(": ").append(e.text()).append('\n');
             ctx.put("recent_event", events.get(events.size() - 1).text());
         }
-        var chat = NpcMemoryStore.get().recentChat(c.getUUID(), cfg.chatLinesInPrompt);
+        var chat = currentLineRemoved(NpcMemoryStore.get().recentChat(c.getUUID(), Math.max(0, cfg.chatLinesInPrompt) + 1),
+                eventType == null ? speaker : null, trigger, Math.max(0, cfg.chatLinesInPrompt));
         if (!chat.isEmpty()) {
-            u.append("== Recent conversation ==\n");
+            u.append("== Recent conversation (oldest first, before the line below) ==\n");
             for (var l : chat) u.append(l.who()).append(": ").append(l.text()).append('\n');
         }
         String skills = SkillActions.context(c);
         if (!skills.isBlank()) u.append(skills);
         u.append("== Now ==\n");
-        if (eventType == null) u.append(speaker).append(" says to you: ").append(trigger);
+        if (eventType == null) u.append(speaker).append(" says to you (answer this): ").append(trigger)
+                .append("\nDo not repeat what you said before; respond to this line.");
         else if (speaker != null && speaker.startsWith("villager:")) u.append(trigger);
         else u.append("Something happened: ").append(trigger);
+        if (nudge != null && !nudge.isBlank()) u.append("\n").append(nudge);
         u.append("\nReply with the JSON object.");
-        return new TurnRequest(c.getUUID().toString(), c.name(), c.getOwnerName(), system(c), u.toString(), trigger,
+        String sent = nudge == null || nudge.isBlank() ? trigger : trigger + "\n\n" + nudge;
+        return new TurnRequest(c.getUUID().toString(), c.name(), c.getOwnerName(), system(c), u.toString(), sent,
                 speaker == null ? "" : speaker, eventType, ctx);
+    }
+
+    /**
+     * The chat lines for the prompt: the player's current line is saved before the prompt is built (onChat), so when
+     * the newest line is exactly it, it is left out here and shown once under "Now" (0.6.4). Keeps the newest {@code max}.
+     */
+    static List<NpcMemoryStore.Line> currentLineRemoved(List<NpcMemoryStore.Line> chat, String speaker, String trigger, int max) {
+        List<NpcMemoryStore.Line> out = new ArrayList<>(chat);
+        if (speaker != null && trigger != null && !out.isEmpty()) {
+            NpcMemoryStore.Line last = out.get(out.size() - 1);
+            if (speaker.equals(last.who()) && trigger.equals(last.text())) out.remove(out.size() - 1);
+        }
+        while (out.size() > max) out.remove(0);
+        return out;
     }
 
     static String ago(long ms) {

@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.6.4 (2026-12-01): NPCs stop giving the same answer whatever you say (server 0.3.9-toi)
+- **The bug.** With Kagrenac, every villager reply was logged as a `villager_spoke` world event for *no NPC in
+  particular*, and the server put up to 6 such events from the last 30 minutes into **every** NPC's prompt as
+  "recent events", the speaking villager's own prompt included. That villager's last lines were then in its prompt
+  twice or more (once in its chat history, again as recent events), and roleplay models (Venice) parroted them, so the
+  NPC answered the same thing whatever you typed. 0.6.3's group conversations added more such lines. For
+  OpenAI-compatible backends the player's line was also saved before the history was read, so it was in the prompt
+  twice (in "Earlier conversation" and again as the current line).
+- **Spoken lines are scoped (server).** `turn.php` now leaves out an NPC's own spoken lines (new event context
+  `speaker_id`, or a `villager_spoke` text starting with the NPC's own name for older games and older rows), drops
+  events that only repeat a line already in that NPC's history, drops duplicate events, and keeps at most
+  `recent_spoken_events_limit` (default 3) other speakers' lines among the `recent_events_limit` (6) events.
+  The game sends `speaker_id` with every villager line and villager action result. Against an older server (no
+  `spoken_event_scoping` capability) the game no longer sends villager lines as events at all, so this jar alone
+  already stops the echo; nearby villagers still overhear lines locally.
+- **The player's line is the latest turn.** Villager prompts read the history before saving the new line, so it is
+  in the prompt once, as the last thing, marked "Now <player> says to you: ... Answer that". Overheard lines are
+  deduped against the history and never include the villager's own lines. A companion's prompt leaves the player's
+  current line out of "Recent conversation" (it was saved before the prompt was built) and shows it once under "Now".
+  The server's system prompt now says to answer the latest message and never repeat an earlier reply, and honours
+  the game's `reply_max_words` context (TOI sends `villagerReplyMaxWords`, 30) so TOI's word limit reaches the model.
+  Villager turns also send a short `persona` (the MCA profile line).
+- **Repeat guard.** A reply that is the same or nearly the same as that NPC's last reply (normalized: case,
+  punctuation and spacing ignored; or 80% containment or word overlap) is asked for **once** more with a note
+  ("your last reply was ...; do not repeat yourself, respond to what was just said"); the note is for that call only.
+  The Kagrenac server does this itself (capability `repeat_guard`, config `repeat_guard`, default true, never in mock
+  mode); the game retries only when the server did not, and only through the AI budget, the per-minute AI cap and the
+  LLM queue. A reply that still repeats is not spoken (its actions still run) and the dialogue box says so. Never more
+  than one retry per line. A villager answering a companion that repeats itself ends that conversation instead, and a
+  group-conversation joiner that repeats its own last line or the answer it reacts to stays quiet.
+- Server 0.3.9-toi: new `lib/repeat_guard.php`; changed `lib/events.php`, `lib/turn.php`, `lib/llm.php`,
+  `lib/app.php` (capabilities), `lib/version.php`; `config.example.php` documents the two new settings (both optional).
+- Tests: `RepeatGuardTest` (similarity, retry once then drop, bounded loop, nudge, overheard dedupe, the companion's
+  current line shown once), `ConversationMemoryStore.lastLine`, and `kagrenac-server/tests/repeat_guard_test.php`
+  (event scoping by speaker id and by name, history dedupe, duplicate events, spoken cap, total limit), run in CI.
+
 ## 0.6.3 (2026-11-29): group conversations, and MCA villagers act on what they say
 - **Group conversations.** When an NPC answers a player (dialogue box, push-to-talk, or addressed public chat, also
   a conversation that continues), MCA villagers standing nearby who heard it may join in with one line of their own.

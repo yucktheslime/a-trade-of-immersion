@@ -54,4 +54,24 @@ class ConversationMemoryStoreTest {
             store.close();
         }
     }
+
+    @Test
+    void lastLineIsTheNewestVillagerLineToThatPartner(@TempDir Path dir) {
+        ConversationMemoryStore store = ConversationMemoryStore.get();
+        try {
+            store.open(dir);
+            assertNull(store.lastLine(V, "Bob", ConversationMemoryStore.Speaker.VILLAGER));
+            store.append(V, "Ada", "Bob", ConversationMemoryStore.Speaker.COMPANION, "hi there", 10);
+            store.append(V, "Ada", "Bob", ConversationMemoryStore.Speaker.VILLAGER, "hello Bob", 20);
+            store.append(V, "Ada", "Bob", ConversationMemoryStore.Speaker.VILLAGER, "(started following Bob)", 21);
+            store.append(V, "Ada", "Cy", ConversationMemoryStore.Speaker.VILLAGER, "hello Cy", 30);
+            store.overheard(V, "Ada", "Bob said to Cy: lovely day", 40);
+            assertEquals("hello Bob", store.lastLine(V, "Bob", ConversationMemoryStore.Speaker.VILLAGER));
+            assertEquals("hello Cy", store.lastLine(V, null, ConversationMemoryStore.Speaker.VILLAGER));
+            assertEquals("hi there", store.lastLine(V, "Bob", ConversationMemoryStore.Speaker.COMPANION));
+        } finally {
+            store.close();
+            ConversationMemoryStore.onAccess = id -> { };
+        }
+    }
 }

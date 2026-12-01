@@ -4,6 +4,7 @@ import dev.yucktheslime.tradeofimmersion.TradeOfImmersion;
 import dev.yucktheslime.tradeofimmersion.budget.AiBudget;
 import dev.yucktheslime.tradeofimmersion.budget.LlmQueue;
 import dev.yucktheslime.tradeofimmersion.ai.CompanionBrain;
+import dev.yucktheslime.tradeofimmersion.ai.RepeatGuard;
 import dev.yucktheslime.tradeofimmersion.ai.VillagerRequest;
 import dev.yucktheslime.tradeofimmersion.config.ToiConfig;
 import dev.yucktheslime.tradeofimmersion.entity.CompanionEntity;
@@ -37,6 +38,10 @@ public final class VillagerTalk {
         String vName = McaVillagerUtil.name(v);
         if (initial) c.say("(to " + vName + ") " + message);
         McaVillagerUtil.lookAt(v, c);
+        ToiConfig cfg = ToiConfig.get();
+        // read the history before this line is saved, so the prompt has it once (as the latest turn), not twice
+        List<String> history = ConversationMemoryStore.get().recentLines(v.getUUID(), c.name(), cfg.historyLinesInPrompt);
+        String lastReply = ConversationMemoryStore.get().lastLine(v.getUUID(), c.name(), ConversationMemoryStore.Speaker.VILLAGER);
         ConversationMemoryStore.get().append(v.getUUID(), vName, c.name(), ConversationMemoryStore.Speaker.COMPANION, message, c.level().getGameTime());
         if (!McaVillagerUtil.canTalk(v)) {
             NpcMemoryStore.get().event(c.getUUID(), "talk", vName + " can't talk right now (asleep or busy)");
@@ -52,19 +57,19 @@ public final class VillagerTalk {
             NpcMemoryStore.get().event(c.getUUID(), "talk", vName + " didn't answer (AI rate limit)");
             return;
         }
-        ToiConfig cfg = ToiConfig.get();
         VillagerProfile prof = McaVillagerUtil.profile(v, c.getOwner());
         String system = "You are " + vName + ", a villager in a Minecraft village (MCA). " + prof.describe()
                 + "\nA traveller named " + c.name() + " (who travels with " + c.getOwnerName() + ") is talking to you. "
-                + "Answer in character, in at most " + cfg.villagerReplyMaxWords + " words, as plain spoken text on one line. "
+                + replyRules(cfg)
                 + "Let your personality, mood and how much you like " + c.getOwnerName() + " show. Never mention being an AI.";
-        List<String> history = ConversationMemoryStore.get().recentLines(v.getUUID(), c.name(), cfg.historyLinesInPrompt);
-        String user = "Earlier conversation:\n" + String.join("\n", history) + "\n\n" + c.name() + " says: " + message + "\nYour reply:";
+        String user = prompt(history, List.of(), c.name(), message);
         Map<String, String> ctx = new LinkedHashMap<>();
         ctx.put("profession", prof.profession());
         ctx.put("personality", prof.personality());
         ctx.put("mood", prof.mood());
         ctx.put("speaker_owner", c.getOwnerName());
+        ctx.put("persona", prof.describe());
+        ctx.put("reply_max_words", String.valueOf(maxWords(cfg)));
         MinecraftServer srv = c.getServer();
         UUID cid = c.getUUID(), vid = v.getUUID();
         LlmQueue.get().submit(() -> CompanionBrain.active().villagerLine(new VillagerRequest(vid.toString(), vName, c.name(), system, user, message, ctx)))
@@ -77,12 +82,17 @@ public final class VillagerTalk {
                         return;
                     }
                     String clean = line.replaceAll("^\"|\"$", "").trim();
+                    if (RepeatGuard.similar(clean, lastReply)) {
+                        // a villager-companion chat is automatic: a repeated line ends it instead of costing a retry
+                        TradeOfImmersion.LOGGER.debug("Villager {} repeated its last line to {}; conversation ended", vName, comp == null ? "?" : comp.name());
+                        if (comp != null) comp.talkingVillager = null;
+                        return;
+                    }
                     dev.yucktheslime.tradeofimmersion.voice.VoiceSync.spoke(vill, dev.yucktheslime.tradeofimmersion.ai.KagrenacBackend.villagerId(vid.toString()),
                             clean, "", prof.gender().isEmpty() ? "neutral" : prof.gender());
 
                     McaVillagerUtil.say(vill, clean);
-                    dev.yucktheslime.tradeofimmersion.ai.KagrenacWorld.event("villager_spoke", null,
-                            vName + " (villager) told " + (comp == null ? "a traveller" : comp.name()) + ": " + clean);
+                    spokeEvent(vid, vName + " (villager) told " + (comp == null ? "a traveller" : comp.name()) + ": " + clean);
                     ConversationMemoryStore.get().append(vid, vName, comp == null ? "" : comp.name(), ConversationMemoryStore.Speaker.VILLAGER, clean, vill.level().getGameTime());
                     if (comp == null) return;
                     NpcMemoryStore.get().event(cid, "talk", vName + " told you: " + clean);
@@ -94,16 +104,56 @@ public final class VillagerTalk {
                 }));
     }
 
+    static int maxWords(ToiConfig cfg) {
+        return Math.max(5, Math.min(150, cfg.villagerReplyMaxWords));
+    }
+
+    /** The answering rules shared by villager prompts (also sent to Kagrenac as context reply_max_words). */
+    static String replyRules(ToiConfig cfg) {
+        return "Answer in character, in at most " + maxWords(cfg) + " words, as plain spoken text on one line. "
+                + "Answer what was just said to you (the last line); never repeat one of your earlier replies, say something new. ";
+    }
+
+    /**
+     * The user prompt of a one-on-one villager turn: earlier lines (oldest first, without the current one), anything
+     * overheard, then the current line, clearly marked as the latest turn.
+     */
+    static String prompt(List<String> history, List<String> heard, String who, String message) {
+        StringBuilder u = new StringBuilder();
+        if (!history.isEmpty()) u.append("Earlier conversation (oldest first):\n").append(String.join("\n", history)).append("\n\n");
+        if (!heard.isEmpty()) u.append("Overheard nearby a moment ago:\n").append(String.join("\n", heard)).append("\n\n");
+        u.append("Now ").append(who).append(" says to you: \"").append(message).append("\"\n")
+                .append("Answer that, in character. Your reply:");
+        return u.toString();
+    }
+
+    /**
+     * A villager's spoken line as a Kagrenac event, tagged with the speaker (context speaker_id) so the server leaves
+     * it out of that villager's own prompt. A server without {@code spoken_event_scoping} (before 0.3.9-toi) would put
+     * it in every NPC's prompt, the speaker's too, next to the same line in its history, so it is not sent there.
+     */
+    static void spokeEvent(UUID villager, String text) {
+        var k = dev.yucktheslime.tradeofimmersion.ai.KagrenacWorld.kagrenac();
+        if (k == null || !k.has("spoken_event_scoping")) return;
+        dev.yucktheslime.tradeofimmersion.ai.KagrenacWorld.event("villager_spoke", null, text,
+                Map.of("speaker_id", dev.yucktheslime.tradeofimmersion.ai.KagrenacBackend.villagerId(villager.toString())));
+    }
+
     /**
      * A player talks to an MCA villager from the dialogue box (typed or push-to-talk): the villager answers through
      * the same AI backend with its MCA profile and the saved conversation, out loud (MCA's villager message, so it
-     * also shows in the box) and with its voice when voice is on.
+     * also shows in the box) and with its voice when voice is on. A reply that repeats the villager's last reply to
+     * this player is retried once (unless the Kagrenac server already did) and otherwise dropped (0.6.4).
      */
     public static void playerSpeaks(net.minecraft.server.level.ServerPlayer p, VillagerEntityMCA v, String message) {
         if (message == null || message.isBlank()) return;
         String vName = McaVillagerUtil.name(v);
         String who = p.getGameProfile().getName();
         McaVillagerUtil.lookAt(v, p);
+        ToiConfig cfg = ToiConfig.get();
+        // read the history before this line is saved, so the prompt has it once (as the latest turn), not twice
+        List<String> history = ConversationMemoryStore.get().recentLines(v.getUUID(), who, cfg.historyLinesInPrompt);
+        String lastReply = ConversationMemoryStore.get().lastLine(v.getUUID(), who, ConversationMemoryStore.Speaker.VILLAGER);
         ConversationMemoryStore.get().append(v.getUUID(), vName, who, ConversationMemoryStore.Speaker.COMPANION, message, v.level().getGameTime());
         if (!McaVillagerUtil.canTalk(v)) {
             dev.yucktheslime.tradeofimmersion.dialogue.DialogueNet.info(p, vName + " can't talk right now.");
@@ -118,30 +168,33 @@ public final class VillagerTalk {
             dev.yucktheslime.tradeofimmersion.dialogue.DialogueNet.info(p, vName + " didn't answer (AI rate limit, try again in a moment).");
             return;
         }
-        ToiConfig cfg = ToiConfig.get();
         VillagerProfile prof = McaVillagerUtil.profile(v, p);
         List<String> acts = cfg.villagerActions ? McaActions.allowed(cfg.villagerAllowedActions) : List.of();
         String system = "You are " + vName + ", a villager in a Minecraft village (MCA). " + prof.describe()
                 + "\nA player named " + who + " is talking to you. "
-                + "Answer in character, in at most " + cfg.villagerReplyMaxWords + " words, as plain spoken text on one line. "
+                + replyRules(cfg)
                 + "Let your personality, mood and how much you like " + who + " show. Never mention being an AI.";
-        List<String> history = ConversationMemoryStore.get().recentLines(v.getUUID(), who, cfg.historyLinesInPrompt);
         List<String> heard = cfg.villagerOverhear
-                ? ConversationMemoryStore.get().recentOverheard(v.getUUID(), Math.max(0, Math.min(4, cfg.groupOverheardLinesInPrompt)), GroupTalk.OVERHEARD_MAX_AGE_MS)
+                ? RepeatGuard.dedupeHeard(ConversationMemoryStore.get().recentOverheard(v.getUUID(), 12, GroupTalk.OVERHEARD_MAX_AGE_MS),
+                        history, vName, Math.max(0, Math.min(4, cfg.groupOverheardLinesInPrompt)))
                 : List.of();
-        String user = "Earlier conversation:\n" + String.join("\n", history) + "\n\n"
-                + (heard.isEmpty() ? "" : "Overheard nearby a moment ago:\n" + String.join("\n", heard) + "\n\n")
-                + who + " says: " + message + "\nYour reply:";
+        String user = prompt(history, heard, who, message);
         Map<String, String> ctx = new LinkedHashMap<>();
         ctx.put("profession", prof.profession());
         ctx.put("personality", prof.personality());
         ctx.put("mood", prof.mood());
         ctx.put("speaker_owner", who);
         ctx.put("speaker_kind", "player");
+        ctx.put("persona", prof.describe());
+        ctx.put("reply_max_words", String.valueOf(maxWords(cfg)));
         if (!heard.isEmpty()) ctx.put("overheard", GroupTalk.cut(String.join(" | ", heard.subList(Math.max(0, heard.size() - 2), heard.size())), 200));
-        MinecraftServer srv = p.getServer();
-        UUID vid = v.getUUID(), pid = p.getUUID();
-        VillagerRequest req = new VillagerRequest(vid.toString(), vName, who, system, user, message, ctx, acts, false);
+        VillagerRequest req = new VillagerRequest(v.getUUID().toString(), vName, who, system, user, message, ctx, acts, false);
+        askVillager(p.getServer(), v.getUUID(), p.getUUID(), vName, who, message, prof, acts, req, lastReply, 0);
+    }
+
+    /** Sends one player-villager turn through the LLM queue; {@code attempt} 1 is the repeat-guard retry. */
+    private static void askVillager(MinecraftServer srv, UUID vid, UUID pid, String vName, String who, String message, VillagerProfile prof,
+                                    List<String> acts, VillagerRequest req, String lastReply, int attempt) {
         LlmQueue.get().submit(() -> CompanionBrain.active().villagerTurn(req))
                 .whenComplete((reply, err) -> srv.execute(() -> {
                     VillagerEntityMCA vill = findVillager(srv, vid);
@@ -155,12 +208,30 @@ public final class VillagerTalk {
                         return;
                     }
                     String clean = line.replaceAll("^\"|\"$", "").trim();
+                    RepeatGuard.Verdict verdict = RepeatGuard.verdict(clean, lastReply, attempt, serverRetries(), true);
+                    if (verdict == RepeatGuard.Verdict.RETRY && !hasActions) {
+                        if (AiBudget.isActive(vill) && CompanionBrain.trySlot()) {
+                            TradeOfImmersion.LOGGER.info("Villager {} repeated its last reply to {}; asking once more", vName, who);
+                            String nudge = RepeatGuard.nudge(lastReply);
+                            VillagerRequest again = new VillagerRequest(req.villagerId(), req.villagerName(), req.companionName(), req.system(),
+                                    req.user() + "\n\n" + nudge, req.line() + "\n\n" + nudge, req.context(), req.actions(), req.mayStaySilent());
+                            askVillager(srv, vid, pid, vName, who, message, prof, acts, again, lastReply, attempt + 1);
+                            return;
+                        }
+                        verdict = RepeatGuard.Verdict.DROP;
+                    }
+                    if (verdict != RepeatGuard.Verdict.SPEAK && !clean.isEmpty()) {
+                        TradeOfImmersion.LOGGER.info("Villager {} repeated its last reply to {} again; the line was dropped", vName, who);
+                        if (pl != null && !hasActions) dev.yucktheslime.tradeofimmersion.dialogue.DialogueNet.info(pl, vName
+                                + " only repeated what they said before (line dropped). Try saying it another way.");
+                        clean = "";
+                    }
                     if (!clean.isEmpty()) {
                         dev.yucktheslime.tradeofimmersion.voice.VoiceSync.spoke(vill, dev.yucktheslime.tradeofimmersion.ai.KagrenacBackend.villagerId(vid.toString()),
                                 clean, "", prof.gender().isEmpty() ? "neutral" : prof.gender());
 
                         McaVillagerUtil.say(vill, clean);
-                        dev.yucktheslime.tradeofimmersion.ai.KagrenacWorld.event("villager_spoke", null, vName + " (villager) told " + who + ": " + clean);
+                        spokeEvent(vid, vName + " (villager) told " + who + ": " + clean);
                         ConversationMemoryStore.get().append(vid, vName, who, ConversationMemoryStore.Speaker.VILLAGER, clean, vill.level().getGameTime());
                     }
                     if (hasActions || (reply != null && reply.trace() != null)) runActions(vill, pl, vName, who, reply, acts);
@@ -170,6 +241,11 @@ public final class VillagerTalk {
                         if (pl != null) GroupTalk.afterReply(pl, vill, vName, message, clean);
                     }
                 }));
+    }
+
+    /** The active backend already retries a repeated reply once on its side (Kagrenac server 0.3.9-toi+). */
+    static boolean serverRetries() {
+        return CompanionBrain.active() instanceof dev.yucktheslime.tradeofimmersion.ai.KagrenacBackend k && k.has("repeat_guard");
     }
 
     /**
@@ -186,7 +262,8 @@ public final class VillagerTalk {
         String note = McaVillagerActions.logNote(results.subList(Math.min(plan.rejected().size(), results.size()), results.size()));
         if (!note.isEmpty()) {
             ConversationMemoryStore.get().append(v.getUUID(), vName, who, ConversationMemoryStore.Speaker.VILLAGER, note, v.level().getGameTime());
-            dev.yucktheslime.tradeofimmersion.ai.KagrenacWorld.event("action_result", null, vName + " (villager) " + note);
+            dev.yucktheslime.tradeofimmersion.ai.KagrenacWorld.event("action_result", null, vName + " (villager) " + note,
+                    Map.of("speaker_id", dev.yucktheslime.tradeofimmersion.ai.KagrenacBackend.villagerId(v.getUUID().toString())));
         }
         for (int i = plan.rejected().size(); i < results.size(); i++) {
             var r = results.get(i);

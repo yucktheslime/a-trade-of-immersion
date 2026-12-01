@@ -157,6 +157,24 @@ public final class ConversationMemoryStore {
         return out;
     }
 
+    /**
+     * The newest line {@code speaker} said in this villager's log, to {@code companionName} (null = to anyone), or null.
+     * Used by the repeat guard (0.6.4) to compare a new villager reply with its previous one.
+     */
+    public String lastLine(UUID villager, String companionName, Speaker speaker) {
+        VillagerLog log = log(villager);
+        synchronized (log) {
+            for (int i = log.entries.size() - 1; i >= 0; i--) {
+                Entry e = log.entries.get(i);
+                if (e.speaker != speaker) continue;
+                if (companionName != null && !companionName.equals(e.companion)) continue;
+                if (e.text == null || e.text.isBlank() || e.text.startsWith("(")) continue; // action notes "(...)" are not lines
+                return e.text;
+            }
+        }
+        return null;
+    }
+
     /** Partner key under which lines a villager only overheard are kept (never a real name: names have no '~'). */
     public static final String OVERHEARD_KEY = "~heard";
     /** Max overheard lines kept per villager log. */

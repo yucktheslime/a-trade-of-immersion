@@ -2,7 +2,7 @@ package dev.yucktheslime.tradeofimmersion.villager;
 
 import dev.yucktheslime.tradeofimmersion.ai.CompanionBrain;
 import dev.yucktheslime.tradeofimmersion.ai.KagrenacBackend;
-import dev.yucktheslime.tradeofimmersion.ai.KagrenacWorld;
+import dev.yucktheslime.tradeofimmersion.ai.RepeatGuard;
 import dev.yucktheslime.tradeofimmersion.ai.VillagerRequest;
 import dev.yucktheslime.tradeofimmersion.budget.AiBudget;
 import dev.yucktheslime.tradeofimmersion.budget.LlmQueue;
@@ -178,11 +178,13 @@ public final class GroupTalk {
         List<String> present = new ArrayList<>();
         for (String p : presentAll) if (!p.startsWith(vName + " (")) present.add(p);
         VillagerProfile prof = McaVillagerUtil.profile(v, player);
-        List<String> heard = ConversationMemoryStore.get().recentOverheard(v.getUUID(), Math.max(1, cfg.groupOverheardLinesInPrompt), OVERHEARD_MAX_AGE_MS);
-        heard = new ArrayList<>(heard);
+        List<String> history = ConversationMemoryStore.get().recentLines(v.getUUID(), who, Math.max(0, Math.min(4, cfg.historyLinesInPrompt)));
+        // overheard lines: not the ones in "Just now", not its own, not what its history already has; capped
+        List<String> heard = new ArrayList<>(ConversationMemoryStore.get().recentOverheard(v.getUUID(), 12, OVERHEARD_MAX_AGE_MS));
         String pl0 = playerLine == null ? "" : cut(playerLine, 300), re0 = reply == null ? "" : cut(reply, 300);
         heard.removeIf(h -> h.endsWith(": " + pl0) || h.endsWith(": " + re0)); // those are in "Just now"
-        List<String> history = ConversationMemoryStore.get().recentLines(v.getUUID(), who, Math.max(0, Math.min(4, cfg.historyLinesInPrompt)));
+        heard = RepeatGuard.dedupeHeard(heard, history, vName, Math.max(1, Math.min(6, cfg.groupOverheardLinesInPrompt)));
+        String lastOwn = ConversationMemoryStore.get().lastLine(v.getUUID(), null, ConversationMemoryStore.Speaker.VILLAGER);
         String exchange = who + " said to " + targetName + ": \"" + cut(playerLine, 240) + "\"\n" + targetName + " answered: \"" + cut(reply, 240) + "\"";
         String system = "You are " + vName + ", a villager in a Minecraft village (MCA). " + prof.describe()
                 + "\nYou are standing nearby while " + who + " talks with " + targetName + ". Also here: " + String.join(", ", present) + ". "
@@ -201,6 +203,7 @@ public final class GroupTalk {
         ctx.put("speaker_owner", who);
         ctx.put("speaker_kind", "group");
         ctx.put("conversation_with", targetName);
+        ctx.put("reply_max_words", String.valueOf(VillagerTalk.maxWords(cfg)));
         ctx.put("present", String.join(", ", present));
         if (!heard.isEmpty()) ctx.put("overheard", cut(String.join(" | ", heard.subList(Math.max(0, heard.size() - 2), heard.size())), 200));
         MinecraftServer srv = player.getServer();
@@ -218,11 +221,16 @@ public final class GroupTalk {
                     }
                     String said = r == null || r.say() == null ? "" : r.say().replaceAll("^\"|\"$", "").trim();
                     if (GroupJoinPolicy.isSilent(said)) return;
+                    // a joiner that only echoes its own last line or the answer it reacts to stays quiet (0.6.4)
+                    if (RepeatGuard.similar(said, lastOwn) || RepeatGuard.similar(said, reply)) {
+                        QuietLog.warn("villager-join-repeat", "Group join line from {} repeated an earlier line; skipped", vName);
+                        return;
+                    }
                     ServerPlayer pl = srv.getPlayerList().getPlayer(pid);
                     if (pl != null) McaVillagerUtil.lookAt(vill, pl);
                     VoiceSync.spoke(vill, KagrenacBackend.villagerId(vid.toString()), said, "", prof.gender().isEmpty() ? "neutral" : prof.gender());
                     McaVillagerUtil.say(vill, said);
-                    KagrenacWorld.event("villager_spoke", null, vName + " (villager) joined " + who + "'s talk with " + targetName + ": " + said);
+                    VillagerTalk.spokeEvent(vid, vName + " (villager) joined " + who + "'s talk with " + targetName + ": " + said);
                     ConversationMemoryStore.get().append(vid, vName, who, ConversationMemoryStore.Speaker.VILLAGER, said, vill.level().getGameTime());
                     overhear(vill, vName + " said: " + said, Set.of(vid));
                     companionsHear(vill, vName + " said: " + said, Set.of());
