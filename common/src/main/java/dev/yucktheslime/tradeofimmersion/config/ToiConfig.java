@@ -369,6 +369,18 @@ public final class ToiConfig {
      * {@code /npc skin <npc> player|mca|random}.
      */
     public String companionAppearance = "mca_generated";
+    // ---- 0.6.5: Bedrock pack scenes (client reads its own copy of config/tradeofimmersion.json) ----
+    /** Master switch for Bedrock-pack scenes on adult MCA villagers and companions. */
+    public boolean bedrockScenesEnabled = true;
+    /** Item that, together with Shift + right-click, starts (or, during a scene, stops) a scene. Never consumed. */
+    public String bedrockSceneTriggerItem = "minecraft:emerald";
+    /** Switch to third-person (behind) view when your scene starts, and restore your previous view when it ends. */
+    public boolean bedrockSceneThirdPersonCamera = true;
+    /** Play the scene sounds from the loaded pack (falls back to a soft vanilla sound if missing). */
+    public boolean bedrockScenePackSounds = true;
+    /** Show heart particles on the animation's particle timeline. */
+    public boolean bedrockSceneParticles = true;
+
     /** Internal: 1 once companionAppearance was moved to the 0.3.7 default (mca_generated). */
     public int companionAppearanceDefaultsVersion = 0;
     /** Fallback when a companion has no gender set: {@code "female"}, {@code "male"} or {@code "neutral"}. */

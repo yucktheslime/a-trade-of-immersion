@@ -32,6 +32,10 @@ config = "tradeofimmersion.mixins.json"
 [[mixins]]
 config = "tradeofimmersion.life.mixins.json"
 
+# 0.6.5: Bedrock-pack scene poses on MCA villagers, companions and the player (client only).
+[[mixins]]
+config = "tradeofimmersion.scene.mixins.json"
+
 # Phase 3: record serverbound custom payloads for key-press learning.
 [[mixins]]
 config = "tradeofimmersion.skills.mixins.json"
