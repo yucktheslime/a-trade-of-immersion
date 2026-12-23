@@ -1,9 +1,5 @@
 # Changelog
 
-## 0.6.5
-
-- Bedrock villager scene loader: drop-in packs in config/tradeofimmersion/packs/, /toi scene commands, Bedrock-to-Java root and limb alignment, per-scene offsets, adult-only gating.
-
 ## 0.6.4 (2026-12-01): NPCs stop giving the same answer whatever you say (server 0.3.9-toi)
 - **The bug.** With Kagrenac, every villager reply was logged as a `villager_spoke` world event for *no NPC in
   particular*, and the server put up to 6 such events from the last 30 minutes into **every** NPC's prompt as

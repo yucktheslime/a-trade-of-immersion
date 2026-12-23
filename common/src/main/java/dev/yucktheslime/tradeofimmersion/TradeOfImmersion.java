@@ -40,7 +40,6 @@ public final class TradeOfImmersion {
         LOGGER.info("A Trade of Immersion initializing (enabled={}, backend={})", ToiConfig.get().enabled, ToiConfig.get().aiBackend);
         ModRegistry.init();
         CompanionBodySync.init();
-        dev.yucktheslime.tradeofimmersion.scene.SceneServer.init();
         dev.yucktheslime.tradeofimmersion.voice.VoiceSync.init();
         dev.yucktheslime.tradeofimmersion.menu.CompanionMenu.init();
         dev.yucktheslime.tradeofimmersion.dialogue.DialogueNet.init();
@@ -49,7 +48,6 @@ public final class TradeOfImmersion {
         dev.yucktheslime.tradeofimmersion.skills.Skills.init();
         CommandRegistrationEvent.EVENT.register((dispatcher, registry, selection) -> {
             CompanionBodyCommand.register(dispatcher);
-            dev.yucktheslime.tradeofimmersion.scene.SceneCommand.register(dispatcher);
             NpcCommand.register(dispatcher);
         });
         LifecycleEvent.SERVER_STARTED.register(server -> {

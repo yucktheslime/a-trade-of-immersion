@@ -273,42 +273,6 @@ If the real backend fails, the mock also answers during the cooldown (`aiFallbac
 | `/npc life reload` | op | reload `config/tradeofimmersion-life.json` |
 | `/toi gender\|body <npc> ...` | op | MCA body traits (size, width, breast, skin genes, ...); the mcabp traits too when installed |
 
-## Bedrock villager scenes (0.6.5)
-
-TOI can play the villager scenes of a Bedrock add-on pack that you drop in yourself. No pack files are bundled
-with TOI; the pack is read from disk at runtime.
-
-**Install the pack:** copy the Girl Mob v.0.4.7.fix.zip file (unchanged, as downloaded) into
-config/tradeofimmersion/packs/. Nested .mcpack files inside the zip, loose .mcpack files and extracted
-folders all work. Restart, press F3+T, or run /toi scene reload.
-
-**Controls**
-- Start: hold an emerald in the main hand and **Shift + right-click** an adult MCA villager or TOI companion.
-  The emerald is not consumed. Plain right-click still opens MCA's dialogue and Shift + right-click without an
-  emerald still opens trading.
-- Stop: Shift + right-click the villager again, sneak (after releasing Shift once), or /toi scene stop.
-- Only adults: babies, children, toddlers and teens are never used, on the server or the client.
-
-**Commands** (op level 2, like the other /toi commands)
-- /toi scene list, /toi scene start [scene_id], /toi scene next, /toi scene prev, /toi scene stop
-- /toi scene offset <dx> <dy> <dz> [dyaw] nudges the current scene live; /toi scene offset reset clears it.
-  Offsets are saved per scene in config/tradeofimmersion/bedrock-scene-offsets.json. dx/dz are blocks in the
-  villager's own frame (+dx = villager's left, +dz = behind the villager), dy is blocks up.
-- /toi scene reload rescans the packs folder.
-
-**Alignment:** both participants are locked to one anchor (the villager's position and body yaw). The player is
-placed at the pack's ride seat for that scene (read from the pack) plus the saved offset. Each model gets the
-root bone "all" transform of its own animation, converted from Bedrock space (16 units per block, Y up, Z-Y-X
-rotations) into Java model space and applied to the whole entity, so hair, clothes, face and body-shape meshes
-move together. Limb chains are evaluated with their parents, pivots and bind-pose rotations.
-
-**Config** (config/tradeofimmersion.json): bedrockScenesEnabled, bedrockSceneTriggerItem
-(default minecraft:emerald), bedrockSceneThirdPersonCamera, bedrockScenePackSounds, bedrockSceneParticles.
-
-**Limits:** Java limbs are single rigid parts, so forearm/shin bends of the pack are not shown. Sounds use
-vanilla stand-ins (villager hurt / wool hit); pack OGG files are not streamed.
-
-
 ## Config (main keys)
 
 **AI backend**
