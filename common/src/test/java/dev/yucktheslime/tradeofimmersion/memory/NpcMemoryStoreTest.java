@@ -54,4 +54,35 @@ class NpcMemoryStoreTest {
             assertTrue(saved.contains("[REDACTED]"));
         }finally{store.close();}
     }
+
+    @Test void integrationFactsAreTypedPrivatePersistentAndDeduplicated(@TempDir Path dir) throws Exception {
+        var store = NpcMemoryStore.get();
+        UUID bystander = new UUID(0, 444), subject = new UUID(0, 555), namer = new UUID(0, 666);
+        var fact = new dev.yucktheslime.tradeofimmersion.integration.IntegrationObservation(
+                new UUID(0, 667), 1234L, "tensura_hearthwright",
+                dev.yucktheslime.tradeofimmersion.integration.IntegrationObservation.Kind.NAMED, subject,
+                "Wild Goblin", "tensura:goblin", dev.yucktheslime.tradeofimmersion.integration.IntegrationObservation.Form.BEAST,
+                "Gork", "tensura:goblin", dev.yucktheslime.tradeofimmersion.integration.IntegrationObservation.Form.BEAST,
+                true, namer, "Steve");
+        try {
+            store.open(dir);
+            assertFalse(store.integrationSpeechScoped());
+            assertTrue(store.integration(NPC, fact, false));
+            assertTrue(store.integrationSpeechScoped());
+            assertFalse(store.integration(NPC, fact, false));
+            assertTrue(store.recallIntegration(bystander, "Gork", 4).isEmpty());
+            int initial = store.monsterAttitude(NPC);
+            store.close();
+            store.open(dir);
+            assertTrue(store.integrationSpeechScoped(), "Scope barrier survives a full reopen");
+            var record = store.recallIntegration(NPC, "Gork", 4).getFirst();
+            assertEquals(subject, record.fact().subjectId());
+            assertEquals(namer, record.fact().actorId());
+            assertTrue(record.summary().contains("Steve named Wild Goblin (goblin) Gork."));
+            assertFalse(record.experienced());
+            assertEquals(initial, store.monsterAttitude(NPC));
+            assertFalse(store.integration(NPC, fact, false));
+            assertTrue(store.recallIntegration(bystander, "Gork", 4).isEmpty());
+        } finally { store.close(); }
+    }
 }

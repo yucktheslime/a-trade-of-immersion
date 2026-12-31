@@ -4,6 +4,9 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import dev.yucktheslime.tradeofimmersion.TradeOfImmersion;
 import dev.yucktheslime.tradeofimmersion.config.ToiConfig;
+import dev.yucktheslime.tradeofimmersion.integration.IntegrationObservation;
+import dev.yucktheslime.tradeofimmersion.integration.MonsterAttitude;
+import dev.yucktheslime.tradeofimmersion.security.SensitiveData;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.storage.LevelResource;
 
@@ -32,6 +35,8 @@ public final class NpcMemoryStore {
     private final Map<UUID, Memory> cache = new ConcurrentHashMap<>();
     private final Set<UUID> dirty = ConcurrentHashMap.newKeySet();
     private Path dir;
+    private static final String SPEECH_SCOPE_MARKER = "integration_speech_scope_v1";
+    private volatile boolean integrationSpeechScoped;
 
     public static NpcMemoryStore get() {
         return INSTANCE;
@@ -49,6 +54,9 @@ public final class NpcMemoryStore {
         cache.clear();
         dirty.clear();
         dir = directory;
+        // Once a local integration witness fact exists, never broadcast this world's future
+        // spoken lines into the backend's global NPC feed: they may paraphrase the local fact.
+        integrationSpeechScoped = Files.exists(dir.resolve(SPEECH_SCOPE_MARKER));
         try {
             Files.createDirectories(dir);
         } catch (IOException e) {
@@ -60,6 +68,7 @@ public final class NpcMemoryStore {
         saveDirty();
         cache.clear();
         dir = null;
+        integrationSpeechScoped = false;
     }
 
     public Memory memory(UUID npc) {
@@ -115,7 +124,13 @@ public final class NpcMemoryStore {
             if (Files.exists(f)) {
                 try {
                     Memory m = GSON.fromJson(Files.readString(f, StandardCharsets.UTF_8), Memory.class);
-                    if (m != null) return m;
+                    if (m != null) {
+                        if (m.integrationEvents == null) m.integrationEvents = new ArrayList<>();
+                        m.integrationEvents.removeIf(w -> w == null || w.fact() == null
+                                || !w.fact().valid(SensitiveData::contains));
+                        while (m.integrationEvents.size() > MAX_INTEGRATION_EVENTS) m.integrationEvents.remove(0);
+                        return m;
+                    }
                 } catch (Exception e) {
                     TradeOfImmersion.LOGGER.warn("Bad memory file {}", f, e);
                 }
@@ -132,6 +147,69 @@ public final class NpcMemoryStore {
             while (m.events.size() > max) m.events.remove(0);
         }
         dirty.add(npc);
+    }
+
+    private static final int MAX_INTEGRATION_EVENTS = 48;
+
+    /** Separate, bounded typed observations: never inserted into the backend's world-event feed. */
+    public boolean integration(UUID npc, IntegrationObservation fact, boolean experienced) {
+        if (npc == null || fact == null || !fact.valid(SensitiveData::contains) || !enableIntegrationSpeechScope()) return false;
+        Memory m = memory(npc);
+        synchronized (m) {
+            for (IntegrationWitness previous : m.integrationEvents) {
+                IntegrationObservation old = previous.fact();
+                if (old.id().equals(fact.id()) || (Math.abs(old.time() - fact.time()) <= 2000
+                        && old.source().equals(fact.source()) && old.subjectId().equals(fact.subjectId())
+                        && old.kind() == fact.kind() && java.util.Objects.equals(old.actorId(), fact.actorId())
+                        && old.summary().equals(fact.summary()))) return false;
+            }
+            m.integrationEvents.add(new IntegrationWitness(fact, experienced));
+            while (m.integrationEvents.size() > MAX_INTEGRATION_EVENTS) m.integrationEvents.remove(0);
+            int score = m.monsterAttitude == null ? MonsterAttitude.initial(npc) : m.monsterAttitude;
+            m.monsterAttitude = MonsterAttitude.update(score, fact);
+        }
+        dirty.add(npc);
+        return true;
+    }
+
+    /** Write the persistent scope barrier before accepting the first fact; on failure reject
+     * the integration fact, rather than later exposing it as a global spoken event. */
+    private synchronized boolean enableIntegrationSpeechScope() {
+        if (integrationSpeechScoped) return true;
+        if (dir == null) return false;
+        try {
+            Path marker = dir.resolve(SPEECH_SCOPE_MARKER);
+            if (!Files.exists(marker)) Files.createFile(marker);
+            integrationSpeechScoped = true;
+            return true;
+        } catch (IOException e) {
+            TradeOfImmersion.LOGGER.warn("Could not establish integration utterance scope; observation rejected");
+            return false;
+        }
+    }
+
+    public boolean integrationSpeechScoped() { return integrationSpeechScoped; }
+
+    /** No global lookup. One NPC's real witness records are the only source. */
+    public List<IntegrationWitness> recallIntegration(UUID npc, String query, int count) {
+        Memory m = memory(npc);
+        synchronized (m) {
+            return RelevantMemory.recall(m.integrationEvents.stream()
+                    .filter(w -> w != null && w.fact() != null && w.fact().valid(SensitiveData::contains))
+                    .toList(), query, count, IntegrationWitness::summary);
+        }
+    }
+
+    public int monsterAttitude(UUID npc) {
+        Memory m = memory(npc);
+        synchronized (m) {
+            return m.monsterAttitude == null ? MonsterAttitude.initial(npc)
+                    : Math.max(-4, Math.min(4, m.monsterAttitude));
+        }
+    }
+
+    public record IntegrationWitness(IntegrationObservation fact, boolean experienced) {
+        public String summary() { return (experienced ? "Experienced: " : "Witnessed: ") + fact.summary(); }
     }
 
     public void chat(UUID npc, String speaker, String text) {
@@ -187,6 +265,9 @@ public final class NpcMemoryStore {
         public int version = 1;
         public List<Line> events = new ArrayList<>();
         public List<Line> chat = new ArrayList<>();
+        public List<IntegrationWitness> integrationEvents = new ArrayList<>();
+        public Integer monsterAttitude;
+
     }
 
     /** {@code who} is the event type for events and the speaker for chat. */

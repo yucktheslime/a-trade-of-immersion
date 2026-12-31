@@ -31,13 +31,15 @@ public final class VillagerScene {
         }
         if(type.equals("attack")&&!witnesses.isEmpty()) VillageInitiative.witnessedAttack(eventAt,witnesses);
     }
-    public record Snapshot(String scene,List<String> observations){
+    public record Snapshot(String scene,List<String> observations,dev.yucktheslime.tradeofimmersion.integration.IntegrationContext integration){
         public String prompt(){
             StringBuilder p=new StringBuilder("Current surroundings (observed, not guesses): ").append(scene).append("\n");
             if(!observations.isEmpty())p.append("Things you personally witnessed earlier:\n- ").append(String.join("\n- ",observations)).append("\n");
+            p.append(integration.prompt());
             return p.append("Use only when relevant; do not invent unseen events or claim a task was completed.\n\n").toString();
         }
         public void context(Map<String,String> ctx){
+            integration.context(ctx);
             if(ctx.size()<10)ctx.put("local_scene",clip(scene,200));
             if(!observations.isEmpty()&&ctx.size()<10)ctx.put("observed_events",clip(String.join(" | ",observations),200));
         }
@@ -63,6 +65,6 @@ public final class VillagerScene {
                 +"; visible danger: "+(danger.isEmpty()?"none":String.join(", ",danger));
         List<String> observations=NpcMemoryStore.get().recallEvents(v.getUUID(),query,5).stream()
                 .filter(l->l.who().startsWith("witnessed_")||l.who().startsWith("experienced_")).map(l->clip(l.text(),160)).toList();
-        return new Snapshot(scene,observations);
+        return new Snapshot(scene,observations,dev.yucktheslime.tradeofimmersion.integration.IntegrationContext.forNpc(v.getUUID(),query));
     }
 }

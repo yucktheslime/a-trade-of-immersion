@@ -214,6 +214,9 @@ public final class GroupTalk {
         ctx.put("reply_max_words", String.valueOf(VillagerTalk.maxWords(cfg)));
         ctx.put("present", String.join(", ", present));
         if (!heard.isEmpty()) ctx.put("overheard", cut(String.join(" | ", heard.subList(Math.max(0, heard.size() - 2), heard.size())), 200));
+        var integration = dev.yucktheslime.tradeofimmersion.integration.IntegrationContext.forNpc(v.getUUID(), playerLine);
+        integration.context(ctx);
+        user = integration.prompt() + user;
         MinecraftServer srv = player.getServer();
         UUID vid = v.getUUID(), pid = player.getUUID();
         long inputToken = playerInputToken(pid);

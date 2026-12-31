@@ -140,6 +140,13 @@ public final class VillagerTalk {
      * it in every NPC's prompt, the speaker's too, next to the same line in its history, so it is not sent there.
      */
     static void spokeEvent(UUID villager, String text) {
+        // Once a witnessed mod fact is recorded, free-form replies can paraphrase it, including
+        // later from conversation history. Scope the dashboard log to the speaker instead of
+        // making it session-global knowledge; actual local overhearing continues as before.
+        if (NpcMemoryStore.get().integrationSpeechScoped()) {
+            dev.yucktheslime.tradeofimmersion.ai.KagrenacWorld.scopedVillagerSpeech(villager, text);
+            return;
+        }
         var k = dev.yucktheslime.tradeofimmersion.ai.KagrenacWorld.kagrenac();
         if (k == null || !k.has("spoken_event_scoping")) return;
         dev.yucktheslime.tradeofimmersion.ai.KagrenacWorld.event("villager_spoke", null, text,

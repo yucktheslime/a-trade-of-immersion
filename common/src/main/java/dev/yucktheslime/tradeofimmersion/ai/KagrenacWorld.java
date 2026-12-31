@@ -61,15 +61,7 @@ public final class KagrenacWorld {
     public static void event(String type, CompanionEntity about, String text, Map<String, String> extra) {
         KagrenacBackend k = kagrenac();
         if (k == null || !ToiConfig.get().kagrenacLogEvents || text == null || text.isBlank()) return;
-        synchronized (EVENT_TIMES) {
-            long now = System.currentTimeMillis();
-            while (!EVENT_TIMES.isEmpty() && now - EVENT_TIMES.peekFirst() > 60_000) EVENT_TIMES.pollFirst();
-            if (EVENT_TIMES.size() >= MAX_EVENTS_PER_MINUTE) {
-                dev.yucktheslime.tradeofimmersion.util.QuietLog.warn("kagrenac-event-rate", "More than {} world events in a minute; extra ones are not sent to Kagrenac", MAX_EVENTS_PER_MINUTE);
-                return;
-            }
-            EVENT_TIMES.addLast(now);
-        }
+        if (!reserveEventSlot()) return;
         Map<String, String> ctx = new java.util.LinkedHashMap<>();
         if (extra != null) ctx.putAll(extra);
         if (about != null) {
@@ -77,6 +69,29 @@ public final class KagrenacWorld {
             k.logEvent(type, KagrenacBackend.companionId(about.getUUID().toString()), about.name(), text, ctx);
         } else {
             k.logEvent(type, null, null, text, ctx);
+        }
+    }
+
+    /** Keep a line visible for authorized dashboard diagnostics, but never make it session-global
+     * NPC knowledge. Local GroupTalk handles actual overhearing separately. */
+    public static void scopedVillagerSpeech(java.util.UUID villager, String text) {
+        KagrenacBackend k = kagrenac();
+        if (k == null || !k.has("spoken_event_scoping") || !ToiConfig.get().kagrenacLogEvents
+                || villager == null || text == null || text.isBlank() || !reserveEventSlot()) return;
+        String id = KagrenacBackend.villagerId(villager.toString());
+        k.logEvent("villager_spoke", id, null, text, Map.of("speaker_id", id));
+    }
+
+    private static boolean reserveEventSlot() {
+        synchronized (EVENT_TIMES) {
+            long now = System.currentTimeMillis();
+            while (!EVENT_TIMES.isEmpty() && now - EVENT_TIMES.peekFirst() > 60_000) EVENT_TIMES.pollFirst();
+            if (EVENT_TIMES.size() >= MAX_EVENTS_PER_MINUTE) {
+                dev.yucktheslime.tradeofimmersion.util.QuietLog.warn("kagrenac-event-rate", "More than {} world events in a minute; extra ones are not sent to Kagrenac", MAX_EVENTS_PER_MINUTE);
+                return false;
+            }
+            EVENT_TIMES.addLast(now);
+            return true;
         }
     }
 

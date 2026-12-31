@@ -101,6 +101,9 @@ public final class PromptBuilder {
             if (!st.isEmpty()) inv.add(ItemInspector.brief(st));
         }
         u.append("Inventory: ").append(inv.isEmpty() ? "empty" : String.join("; ", inv.subList(0, Math.min(inv.size(), 24)))).append('\n');
+        var integration = dev.yucktheslime.tradeofimmersion.integration.IntegrationContext.forNpc(c.getUUID(), trigger);
+        integration.context(ctx);
+        u.append(integration.prompt());
         ctx.put("health", health);
         ctx.put("doing", doing + (vehicle != null ? ", riding " + vehicle.getName().getString() : ""));
         ctx.put("location", where + " at " + c.blockPosition().toShortString() + " (" + c.level().dimension().location().getPath() + ")");
