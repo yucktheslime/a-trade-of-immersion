@@ -28,6 +28,7 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           run-id: 52923396147
           artifact-ids: 18311919523
+          merge-multiple: true
           path: ${{ runner.temp }}/exact-producer
       - name: Acquire pinned pack dependencies and verify exact TOI
         run: |
