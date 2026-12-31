@@ -1,0 +1,28 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="All rights reserved"
+[[mods]]
+modId="hearthwright_toi_integration"
+version="${version}"
+displayName="Hearthwright TOI Integration"
+description="Optional event-driven, witnessed integration for supported pack mods."
+[[mixins]]
+config="hearthwright_toi_integration.mixins.json"
+[[dependencies.hearthwright_toi_integration]]
+modId="tradeofimmersion"
+type="required"
+versionRange="[0.6.7,0.7)"
+ordering="AFTER"
+side="BOTH"
+[[dependencies.hearthwright_toi_integration]]
+modId="tensura"
+type="optional"
+versionRange="[0,)"
+ordering="AFTER"
+side="BOTH"
+[[dependencies.hearthwright_toi_integration]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1,1.21.2)"
+ordering="NONE"
+side="BOTH"

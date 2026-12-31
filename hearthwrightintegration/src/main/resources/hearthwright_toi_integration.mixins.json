@@ -1,0 +1,14 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "dev.yucktheslime.hearthwrightintegration.mixin",
+  "plugin": "dev.yucktheslime.hearthwrightintegration.mixin.VersionGate",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "NativeNaming",
+    "NativeGoblinEvolution"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}
