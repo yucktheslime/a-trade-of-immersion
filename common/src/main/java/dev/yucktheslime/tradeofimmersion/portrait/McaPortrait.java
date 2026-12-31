@@ -51,7 +51,8 @@ public final class McaPortrait {
     }
 
     private enum State { PENDING, CONFIRMED, FAILED }
-    private record Entry(PortraitRaster.Spec spec, String rgb, long sequence, State state) { }
+    private record Signature(PortraitRaster.Spec layers, boolean geometry, float headScale, float aspect) { }
+    private record Entry(Signature spec, String rgb, long sequence, State state) { }
     /** Opaque token used by the sync completion; RGB is null for no change, "" for unavailable. */
     public record Update(UUID npcId, String rgb, long sequence) {}
 
@@ -64,6 +65,9 @@ public final class McaPortrait {
     /** One budget per existing room/bio sweep, retained only for that call. */
     public static final class Sweep {
         private int remaining = PER_SWEEP;
+        private final boolean geometry;
+        public Sweep() { this(false); } // original 8x8 protocol compatibility
+        public Sweep(boolean geometry) { this.geometry = geometry; }
 
         /**
          * Read the actual live server entity. Return null for no transfer.
@@ -77,7 +81,7 @@ public final class McaPortrait {
                 Entry cached = CACHE.get(uuid);
                 // Do not send a newer revision until the previous request settles.
                 if (cached != null && cached.state() == State.PENDING) return null;
-                PortraitRaster.Spec spec = specification(villager);
+                Signature spec = captureSignature(villager, geometry);
                 if (cached != null && java.util.Objects.equals(spec, cached.spec())) {
                     if (cached.state() == State.CONFIRMED || remaining <= 0) return null;
                     remaining--;
@@ -85,10 +89,12 @@ public final class McaPortrait {
                 }
                 if (remaining <= 0) return null;
                 remaining--;
-                String rgb = PortraitRaster.render(spec, McaPortrait::texture).orElse("");
+                String rgb = (geometry
+                        ? StockHeadRaster.render(spec.layers(), McaPortrait::texture, spec.headScale(), spec.aspect())
+                        : PortraitRaster.render(spec.layers(), McaPortrait::texture)).orElse("");
                 // A changed appearance can flatten to identical head pixels. Avoid a needless
                 // upload while keeping the signature current.
-                if (cached != null && cached.state() == State.CONFIRMED && rgb.equals(cached.rgb())) {
+                if (cached != null && cached.state() == State.CONFIRMED && cached.spec().geometry() == spec.geometry() && rgb.equals(cached.rgb())) {
                     CACHE.put(uuid, new Entry(spec, rgb, cached.sequence(), State.CONFIRMED));
                     return null;
                 }
@@ -97,7 +103,7 @@ public final class McaPortrait {
         }
     }
 
-    private static Update pending(UUID id, PortraitRaster.Spec spec, String rgb) {
+    private static Update pending(UUID id, Signature spec, String rgb) {
         long version = ++sequence;
         CACHE.put(id, new Entry(spec, rgb, version, State.PENDING));
         return new Update(id, rgb, version);
@@ -111,6 +117,21 @@ public final class McaPortrait {
         // An older failed request must not invalidate a newer appearance or world cache.
         if (old != null && old.sequence() == update.sequence() && old.state() == State.PENDING)
             CACHE.put(update.npcId(), new Entry(old.spec(), old.rgb(), old.sequence(), state));
+    }
+
+    private static Signature captureSignature(VillagerEntityMCA villager, boolean geometry) {
+        PortraitRaster.Spec layers = specification(villager);
+        if (!geometry || layers == null) return new Signature(layers, geometry, 1f, 1f);
+        try {
+            // Server-authoritative age and genetic/trait width and height, not a client skin.
+            float head = villager.getVillagerDimensions().getHead();
+            float aspect = villager.getRawVerticalScaleFactor()/villager.getRawHorizontalScaleFactor();
+            if (!Float.isFinite(head) || !Float.isFinite(aspect) || head < .25f || head > 3f
+                    || aspect < .25f || aspect > 4f) return new Signature(null, geometry, 1f, 1f);
+            return new Signature(layers, true, head, aspect);
+        } catch (RuntimeException | LinkageError unsupported) {
+            return new Signature(null, geometry, 1f, 1f);
+        }
     }
 
     private static PortraitRaster.Spec specification(VillagerEntityMCA v) {

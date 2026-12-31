@@ -116,7 +116,8 @@ public final class KagrenacWorld {
     public static int syncBios(MinecraftServer server, KagrenacBackend k) {
         List<KagrenacBackend.Bio> changed = new ArrayList<>();
         List<McaPortrait.Update> portraits = new ArrayList<>();
-        McaPortrait.Sweep sweep = new McaPortrait.Sweep();
+        boolean geometryPortraits = k.has("mca_stock_geometry_portraits");
+        McaPortrait.Sweep sweep = new McaPortrait.Sweep(geometryPortraits);
         for (ServerLevel level : server.getAllLevels()) {
             List<ServerPlayer> players = level.players();
             if (players.isEmpty()) continue;
@@ -127,7 +128,7 @@ public final class KagrenacWorld {
                 KagrenacBackend.Bio bio = e instanceof CompanionEntity c ? companionBio(c) : villagerBio((VillagerEntityMCA) e);
                 // Independent portrait change detection: a changed face need not change the written bio.
                 // TOI never accepts any client portrait packet. The entity and UUID are from ServerLevel.
-                McaPortrait.Update portrait = k.has("mca_builtin_portraits") && e instanceof VillagerEntityMCA v
+                McaPortrait.Update portrait = (geometryPortraits || k.has("mca_builtin_portraits")) && e instanceof VillagerEntityMCA v
                         ? sweep.prepare(v) : null;
                 synchronized (PUSHED) {
                     Integer before = PUSHED.get(bio.id());

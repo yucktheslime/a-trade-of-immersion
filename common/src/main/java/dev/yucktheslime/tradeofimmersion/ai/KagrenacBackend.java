@@ -550,15 +550,27 @@ public final class KagrenacBackend implements AiBackend {
             n.addProperty("name", cut(bio.name(), 64));
             if (bio.role() != null && !bio.role().isBlank()) n.addProperty("role", cut(bio.role(), 64));
             n.addProperty("bio", cut(bio.bio(), 1000));
-            // RGB integers cannot carry strings/URLs/metadata or trigger text PII redaction.
-            if (has("mca_builtin_portraits") && bio.portraitRgb() != null) {
-                JsonArray pixels = new JsonArray();
+            // Only bounded numeric RGB pixels; no arbitrary image strings, metadata or upload.
+            if (bio.portraitRgb() != null) {
                 String hex = bio.portraitRgb();
-                if (hex.matches("[0-9a-f]{384}")) {
-                    for (int pos = 0; pos < hex.length(); pos += 6)
-                        pixels.add(Integer.parseInt(hex.substring(pos, pos + 6), 16));
+                if (has("mca_stock_geometry_portraits") && (hex.isEmpty() || hex.matches("[0-9a-f]{8192}"))) {
+                    JsonArray pixels = new JsonArray();
+                    boolean valid = true;
+                    for (int pos = 0; pos < hex.length(); pos += 8) {
+                        String pixel = hex.substring(pos,pos+8);
+                        if ("00000000".equals(pixel)) pixels.add(-1);
+                        else if (pixel.endsWith("ff")) pixels.add(Integer.parseInt(pixel.substring(0,6),16));
+                        else { valid = false; break; }
+                    }
+                    if (valid && (hex.isEmpty() || pixels.size()==1024)) n.add("portrait_pixels",pixels);
+                } else if (has("mca_builtin_portraits")) {
+                    JsonArray pixels = new JsonArray();
+                    if (hex.matches("[0-9a-f]{384}")) {
+                        for (int pos=0; pos<hex.length(); pos+=6)
+                            pixels.add(Integer.parseInt(hex.substring(pos,pos+6),16));
+                    }
+                    if (hex.isEmpty() || pixels.size()==64) n.add("portrait_rgb",pixels);
                 }
-                if (hex.isEmpty() || pixels.size() == 64) n.add("portrait_rgb", pixels); // empty explicitly marks unavailable
             }
             // Existing API limits each POST to 16 KiB; leave room for outbound redaction.
             n = dev.yucktheslime.tradeofimmersion.security.SensitiveData.outbound(n);
