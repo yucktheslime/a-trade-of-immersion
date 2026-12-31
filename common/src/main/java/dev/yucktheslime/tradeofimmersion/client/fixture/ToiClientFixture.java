@@ -8,13 +8,17 @@ import dev.yucktheslime.tradeofimmersion.client.voice.VoiceClient;
 import dev.yucktheslime.tradeofimmersion.dialogue.DialogueNet;
 import net.conczin.mca.entity.VillagerEntityMCA;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.gui.screens.ConnectScreen;
+import net.minecraft.client.multiplayer.ServerData;
+import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.minecraft.world.entity.Entity;
 
 /** CI-only client driver; not part of any delivered playtest. */
 public final class ToiClientFixture {
     private static int stage, fallbackCount;
     private static long changed, joined;
-    private static boolean finished;
+    private static boolean finished, connectAttempted;
     private ToiClientFixture(){}
     public static void init(){if(Boolean.getBoolean("toi.clientFixture")) ClientTickEvent.CLIENT_POST.register(ToiClientFixture::tick);}
     public static void noteFallback(String text){if(Boolean.getBoolean("toi.clientFixture")&&text.contains("Fixture fallback response"))fallbackCount++;}
@@ -23,7 +27,19 @@ public final class ToiClientFixture {
     private static void mark(String text){TradeOfImmersion.LOGGER.info("TOI_CLIENT_FIXTURE {}",text);}
     private static void send(Entity target,String text){NetworkManager.sendToServer(new DialogueNet.Talk(target.getId(),text,false));}
     private static void tick(Minecraft mc){
-        if(finished||mc.player==null||mc.level==null||mc.getConnection()==null)return;
+        if(finished)return;
+        // Quick Play was ignored by the headless development launcher. Use the
+        // normal vanilla connect screen on the actual title screen instead.
+        if(mc.player==null||mc.level==null||mc.getConnection()==null){
+            if(!connectAttempted && mc.screen instanceof TitleScreen title){
+                connectAttempted=true;
+                mark("CONNECT_LOOPBACK");
+                String address="127.0.0.1:25565";
+                ConnectScreen.startConnecting(title,mc,ServerAddress.parseString(address),
+                        new ServerData("TOI local fixture",address,ServerData.Type.OTHER),false,null);
+            }
+            return;
+        }
         long now=System.currentTimeMillis();
         if(joined==0){joined=now;changed=now;}
         Entity target=null;
