@@ -23,6 +23,12 @@ jobs:
           run-id: 52920455734
           name: a-trade-of-immersion-neoforge-1.21.1
           path: ${{ runner.temp }}/exact-toi
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: 52923396147
+          artifact-ids: 18311919523
+          path: ${{ runner.temp }}/exact-producer
       - name: Acquire pinned pack dependencies and verify exact TOI
         run: |
           echo '96a86209e65efc435774e18fcc4f5ad4a6ca1a62938d838411a21347756fed6a  '${RUNNER_TEMP}'/exact-toi/a-trade-of-immersion-neoforge-0.6.8.jar' | sha256sum -c -
@@ -32,7 +38,7 @@ jobs:
           chmod +x gradlew
           export TOI_HEARTHWRIGHT_DEPS="$RUNNER_TEMP/hearthwright-deps"
           export TOI_HEARTHWRIGHT_FIXTURE=1
-          ./gradlew :hearthwrightintegration:build :hearthwrightfixture:build --stacktrace
+          ./gradlew :hearthwrightfixture:build --stacktrace
       - name: Install disposable native server
         run: |
           mkdir -p "$RUNNER_TEMP/toi-native/mods" "$RUNNER_TEMP/toi-native/config"
@@ -43,7 +49,7 @@ jobs:
           test -f run.sh
           cp "$RUNNER_TEMP/hearthwright-deps/"*.jar mods/
           cp "$RUNNER_TEMP/exact-toi/"*.jar mods/
-          cp "$GITHUB_WORKSPACE/hearthwrightintegration/build/libs/hearthwright-toi-integration-neoforge-0.1.0.jar" mods/
+          cp "$RUNNER_TEMP/exact-producer/hearthwright-toi-integration-neoforge-0.1.0.jar" mods/
           cp "$GITHUB_WORKSPACE/hearthwrightfixture/build/libs/hearthwright-toi-fixture-neoforge-0.1.0.jar" mods/
           sha256sum mods/*.jar
           printf 'eula=true\n' > eula.txt
