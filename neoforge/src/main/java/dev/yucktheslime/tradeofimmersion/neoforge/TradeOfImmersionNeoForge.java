@@ -17,6 +17,10 @@ public final class TradeOfImmersionNeoForge {
         FakePlayers.setProvider(FakePlayerFactory::get);
         PayloadBridge.Holder.set(new NeoForgePayloadBridge());
         TradeOfImmersion.init();
+        if (Boolean.getBoolean("toi.integration.fixture")) {
+            dev.architectury.event.events.common.CommandRegistrationEvent.EVENT.register((dispatcher,registry,selection) ->
+                    dev.yucktheslime.tradeofimmersion.neoforge.fixture.NativeIntegrationFixture.register(dispatcher));
+        }
         addLegacyAliases();
         if (FMLEnvironment.dist == Dist.CLIENT) NeoForgeClient.init();
     }
