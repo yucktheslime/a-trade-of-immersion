@@ -3,6 +3,7 @@ package dev.yucktheslime.tradeofimmersion.ai;
 import dev.yucktheslime.tradeofimmersion.TradeOfImmersion;
 import dev.yucktheslime.tradeofimmersion.config.ToiConfig;
 import dev.yucktheslime.tradeofimmersion.entity.CompanionEntity;
+import dev.yucktheslime.tradeofimmersion.portrait.McaPortrait;
 import dev.yucktheslime.tradeofimmersion.util.McaVillagerUtil;
 import dev.yucktheslime.tradeofimmersion.util.VillagerProfile;
 import net.conczin.mca.entity.VillagerEntityMCA;
@@ -45,6 +46,7 @@ public final class KagrenacWorld {
             PUSHED.clear();
             FAMILY.clear();
         }
+        McaPortrait.reset();
     }
 
     // ------------------------------------------------------------------ events
@@ -113,6 +115,8 @@ public final class KagrenacWorld {
     /** Pushes changed bios of companions and MCA villagers near players. Returns how many were sent. */
     public static int syncBios(MinecraftServer server, KagrenacBackend k) {
         List<KagrenacBackend.Bio> changed = new ArrayList<>();
+        List<McaPortrait.Update> portraits = new ArrayList<>();
+        McaPortrait.Sweep sweep = new McaPortrait.Sweep();
         for (ServerLevel level : server.getAllLevels()) {
             List<ServerPlayer> players = level.players();
             if (players.isEmpty()) continue;
@@ -121,11 +125,19 @@ public final class KagrenacWorld {
                 if (!(e instanceof CompanionEntity) && !(e instanceof VillagerEntityMCA)) continue;
                 if (!e.isAlive() || players.stream().noneMatch(p -> p.distanceToSqr(e) < BIO_RADIUS * BIO_RADIUS)) continue;
                 KagrenacBackend.Bio bio = e instanceof CompanionEntity c ? companionBio(c) : villagerBio((VillagerEntityMCA) e);
+                // Independent portrait change detection: a changed face need not change the written bio.
+                // TOI never accepts any client portrait packet. The entity and UUID are from ServerLevel.
+                McaPortrait.Update portrait = k.has("mca_builtin_portraits") && e instanceof VillagerEntityMCA v
+                        ? sweep.prepare(v) : null;
                 synchronized (PUSHED) {
                     Integer before = PUSHED.get(bio.id());
                     int hash = bio.hashCode();
-                    if (before != null && before == hash) continue;
+                    if (before != null && before == hash && portrait == null) continue;
                     PUSHED.put(bio.id(), hash);
+                }
+                if (portrait != null) {
+                    portraits.add(portrait);
+                    bio = new KagrenacBackend.Bio(bio.id(), bio.name(), bio.role(), bio.bio(), portrait.rgb());
                 }
                 changed.add(bio);
             }
@@ -137,7 +149,9 @@ public final class KagrenacWorld {
                     synchronized (PUSHED) {
                         changed.forEach(b -> PUSHED.remove(b.id())); // try again next time
                     }
+                    portraits.forEach(McaPortrait::retry);
                 } else {
+                    portraits.forEach(McaPortrait::confirm);
                     TradeOfImmersion.LOGGER.debug("Kagrenac: pushed {} NPC bio(s) to the dashboard", changed.size());
                 }
             });

@@ -15,6 +15,11 @@ jobs:
       - name: Server sensitive-data and transport tests
         run: php kagrenac-server/tests/sensitive_test.php
 
+      - name: Server portrait and bulk selection tests
+        run: |
+          php kagrenac-server/tests/npc_portraits_test.php
+          node kagrenac-server/tests/dashboard_selection_test.js
+
       - name: Server voice tests (PocketTTS stub)
         run: php kagrenac-server/tests/tts_test.php
 
@@ -99,7 +104,7 @@ jobs:
           if-no-files-found: error
 
   native-smoke:
-    if: github.ref == 'refs/heads/rodwave/toi-body-split'
+    if: github.ref == 'refs/heads/rodwave/toi-body-split' || github.ref == 'refs/heads/rodwave/toi-kagrenac-integration'
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 25

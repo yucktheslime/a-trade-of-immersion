@@ -534,29 +534,52 @@ public final class KagrenacBackend implements AiBackend {
         return post("event.php", b);
     }
 
-    public record Bio(String id, String name, String role, String bio) {
+    public record Bio(String id, String name, String role, String bio, String portraitRgb) {
+        public Bio(String id, String name, String role, String bio) { this(id, name, role, bio, null); }
     }
 
     /** Pushes bios (npc_bio.php, A Trade of Immersion server only), at most 16 per request. */
     public CompletableFuture<Void> syncBios(List<Bio> bios) {
         if (!has("bio_sync") || bios.isEmpty()) return CompletableFuture.completedFuture(null);
         List<CompletableFuture<JsonObject>> calls = new ArrayList<>();
-        for (int i = 0; i < bios.size(); i += 16) {
-            JsonArray arr = new JsonArray();
-            for (Bio bio : bios.subList(i, Math.min(bios.size(), i + 16))) {
-                JsonObject n = new JsonObject();
-                n.addProperty("id", safeId(bio.id()));
-                n.addProperty("name", cut(bio.name(), 64));
-                if (bio.role() != null && !bio.role().isBlank()) n.addProperty("role", cut(bio.role(), 64));
-                n.addProperty("bio", cut(bio.bio(), 1000));
-                arr.add(n);
+        JsonArray batch = new JsonArray();
+        int bytes = 64; // outer object and delimiters
+        for (Bio bio : bios) {
+            JsonObject n = new JsonObject();
+            n.addProperty("id", safeId(bio.id()));
+            n.addProperty("name", cut(bio.name(), 64));
+            if (bio.role() != null && !bio.role().isBlank()) n.addProperty("role", cut(bio.role(), 64));
+            n.addProperty("bio", cut(bio.bio(), 1000));
+            // RGB integers cannot carry strings/URLs/metadata or trigger text PII redaction.
+            if (has("mca_builtin_portraits") && bio.portraitRgb() != null) {
+                JsonArray pixels = new JsonArray();
+                String hex = bio.portraitRgb();
+                if (hex.matches("[0-9a-f]{384}")) {
+                    for (int pos = 0; pos < hex.length(); pos += 6)
+                        pixels.add(Integer.parseInt(hex.substring(pos, pos + 6), 16));
+                }
+                if (hex.isEmpty() || pixels.size() == 64) n.add("portrait_rgb", pixels); // empty explicitly marks unavailable
             }
-            JsonObject b = new JsonObject();
-            b.addProperty("protocol", 1);
-            b.add("npcs", arr);
-            calls.add(post("npc_bio.php", b));
+            // Existing API limits each POST to 16 KiB; leave room for outbound redaction.
+            n = dev.yucktheslime.tradeofimmersion.security.SensitiveData.outbound(n);
+            int rowBytes = n.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8).length + 1;
+            if (batch.size() >= 16 || (batch.size() > 0 && bytes + rowBytes > 15_000)) {
+                calls.add(postBios(batch));
+                batch = new JsonArray();
+                bytes = 64;
+            }
+            batch.add(n);
+            bytes += rowBytes;
         }
+        if (batch.size() > 0) calls.add(postBios(batch));
         return CompletableFuture.allOf(calls.toArray(new CompletableFuture[0]));
+    }
+
+    private CompletableFuture<JsonObject> postBios(JsonArray batch) {
+        JsonObject payload = new JsonObject();
+        payload.addProperty("protocol", 1);
+        payload.add("npcs", batch);
+        return post("npc_bio.php", payload);
     }
 
     public record Candidate(String id, String name, String cues) {
