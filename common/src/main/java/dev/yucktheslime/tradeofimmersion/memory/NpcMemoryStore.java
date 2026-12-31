@@ -200,6 +200,17 @@ public final class NpcMemoryStore {
         }
     }
 
+    /** Typed, observer-local snapshot (at most the existing 48 retained records).
+     * Keep UUID distinctions even when summaries happen to be identical. */
+    public List<IntegrationWitness> integrationHistory(UUID npc) {
+        Memory m = memory(npc);
+        synchronized (m) {
+            return m.integrationEvents.stream()
+                    .filter(w -> w != null && w.fact() != null && w.fact().valid(SensitiveData::contains))
+                    .toList();
+        }
+    }
+
     public int monsterAttitude(UUID npc) {
         Memory m = memory(npc);
         synchronized (m) {
