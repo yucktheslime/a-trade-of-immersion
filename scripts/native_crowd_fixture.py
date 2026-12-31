@@ -48,7 +48,7 @@ try:
     wait(r'\[Server\]\s*CROWD_ALL_64\b',120)
     # Warm-up and then sample fixed tick workloads. No active clients or TTS/LLM requests.
     # This measures server tick workload, not actual TPS in a populated player session.
-    pattern=r'Sprint finished with\s+([\d,.]+)\s*(?:TPS|ticks per second),?\s*(?:or|and)?\s*([\d,.]+)\s*ms(?: per tick)?'
+    pattern=r'Sprint (?:finished|completed) with\s+([\d,.]+)\s*(?:TPS|ticks per second),?\s*(?:or|and)?\s*([\d,.]+)\s*ms(?: per tick)?'
     cmd('tick sprint 200');warm=wait(pattern,300)
     data=[]
     for j in range(3):
