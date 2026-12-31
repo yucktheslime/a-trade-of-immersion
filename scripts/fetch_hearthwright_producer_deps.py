@@ -3,6 +3,7 @@ import sys, hashlib, subprocess, zipfile
 from pathlib import Path
 root=Path(sys.argv[1]).resolve();root.mkdir(parents=True,exist_ok=True)
 records=[
+("bookshelf-neoforge-1.21.1-21.1.81.jar",7606240,"19e88d40da2b6a114c2b808f7fb469d96e66a5379df0a8a43fcb7834498b3e76"),
 ("architectury-13.0.12-neoforge.jar",9608861,"aa558d884c9d35399bf5471e042d6be30c32e4a1cf0a5d06a4480ad49dba3ac0"),
 ("attributefix-neoforge-1.21.1-21.1.3.jar",7115922,"b2b20f3d44e824071284c14de3f4d3323d420e1c450040b339a5c37d2c382ad4"),
 ("cloth-config-15.0.166-neoforge.jar",10271212,"a9e5a11956b9e1600a7a11565987e2903cf20ef1208554c2daf8e6bba73c130f"),
