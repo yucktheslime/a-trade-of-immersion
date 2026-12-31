@@ -41,6 +41,7 @@ public final class ChatFilterHooks {
         LifecycleEvent.SERVER_STARTED.register(s -> {
             COOLDOWN.clear();
             CONVERSATIONS.clear();
+            VillagerTalk.clearTurns();
             dev.yucktheslime.tradeofimmersion.villager.GroupTalk.clear();
             McaChatAi.detectAndLog();
         });
@@ -103,6 +104,9 @@ public final class ChatFilterHooks {
                 : speaker + " said: " + text;
         dev.yucktheslime.tradeofimmersion.villager.GroupTalk.overhear(player, heardAs, addressed);
 
+        if (d.action() == RouteDecision.Action.AI_TURN || d.action() == RouteDecision.Action.DECIDE) {
+            dev.yucktheslime.tradeofimmersion.villager.GroupTalk.newPlayerInput(player.getUUID());
+        }
         switch (d.action()) {
             case AI_TURN -> {
                 for (ChatCandidate t : d.targets()) dispatch(player, t, text, now);
@@ -131,6 +135,7 @@ public final class ChatFilterHooks {
                 ChatRouter.Channel.DIALOGUE_BOX, text, List.of(cand), cand, null,
                 settings, COOLDOWN, now, McaChatAi.enabled());
         if (d.action() == RouteDecision.Action.AI_TURN) {
+            dev.yucktheslime.tradeofimmersion.villager.GroupTalk.newPlayerInput(player.getUUID());
             dispatch(player, cand, text, now);
             return true;
         }
@@ -189,8 +194,9 @@ public final class ChatFilterHooks {
             }
             String baseId = dev.yucktheslime.tradeofimmersion.ai.KagrenacBackend.companionId(baseline.id().toString());
             UUID fallback = baseline.id();
-            String speaker = player.getGameProfile().getName();
+            long inputToken = dev.yucktheslime.tradeofimmersion.villager.GroupTalk.playerInputToken(player.getUUID());
             k.decide(text, baseId, cands).thenAccept(chosen -> player.server.execute(() -> {
+                if (!dev.yucktheslime.tradeofimmersion.villager.GroupTalk.samePlayerInput(player.getUUID(), inputToken)) return;
                 UUID id = ids.getOrDefault(chosen, fallback);
                 ChatCandidate picked = null;
                 for (ChatCandidate t : mine) if (t.id().equals(id)) { picked = t; break; }

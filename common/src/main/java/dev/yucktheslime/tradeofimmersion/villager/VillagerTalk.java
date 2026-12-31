@@ -28,6 +28,11 @@ import java.util.UUID;
  * the companion can answer, up to {@code maxVillagerExchanges} villager lines per conversation.
  */
 public final class VillagerTalk {
+    private record TurnKey(UUID npc, UUID player) {}
+    private static final dev.yucktheslime.tradeofimmersion.ai.TurnFence<TurnKey> PLAYER_TURNS =
+            new dev.yucktheslime.tradeofimmersion.ai.TurnFence<>();
+    public static void clearTurns() { PLAYER_TURNS.clear(); }
+
     private VillagerTalk() {
     }
 
@@ -41,7 +46,7 @@ public final class VillagerTalk {
         ToiConfig cfg = ToiConfig.get();
         // read the history before this line is saved, so the prompt has it once (as the latest turn), not twice
         List<String> history = ConversationMemoryStore.get().recentLines(v.getUUID(), c.name(), cfg.historyLinesInPrompt);
-        String lastReply = ConversationMemoryStore.get().lastLine(v.getUUID(), c.name(), ConversationMemoryStore.Speaker.VILLAGER);
+        List<String> recentReplies = ConversationMemoryStore.get().recentSpokenLines(v.getUUID(), c.name(), ConversationMemoryStore.Speaker.VILLAGER, RepeatGuard.RECENT_REPLY_LIMIT);
         ConversationMemoryStore.get().append(v.getUUID(), vName, c.name(), ConversationMemoryStore.Speaker.COMPANION, message, c.level().getGameTime());
         if (!McaVillagerUtil.canTalk(v)) {
             NpcMemoryStore.get().event(c.getUUID(), "talk", vName + " can't talk right now (asleep or busy)");
@@ -84,7 +89,7 @@ public final class VillagerTalk {
                         return;
                     }
                     String clean = line.replaceAll("^\"|\"$", "").trim();
-                    if (RepeatGuard.similar(clean, lastReply)) {
+                    if (RepeatGuard.matchingRecent(clean, recentReplies) != null) {
                         // a villager-companion chat is automatic: a repeated line ends it instead of costing a retry
                         TradeOfImmersion.LOGGER.debug("Villager {} repeated its last line to {}; conversation ended", vName, comp == null ? "?" : comp.name());
                         if (comp != null) comp.talkingVillager = null;
@@ -113,7 +118,7 @@ public final class VillagerTalk {
     /** The answering rules shared by villager prompts (also sent to Kagrenac as context reply_max_words). */
     static String replyRules(ToiConfig cfg) {
         return "Answer in character, in at most " + maxWords(cfg) + " words, as plain spoken text on one line. "
-                + "Answer what was just said to you (the last line); never repeat one of your earlier replies, say something new. ";
+                + "Answer what was just said to you (the last line); never repeat one of your earlier replies, say something new. If the speaker changed topics, follow the new topic. Use prior memories only when relevant; if the current question is unclear, ask a brief clarifying question rather than returning to an old answer. ";
     }
 
     /**
@@ -155,18 +160,23 @@ public final class VillagerTalk {
         ToiConfig cfg = ToiConfig.get();
         // read the history before this line is saved, so the prompt has it once (as the latest turn), not twice
         List<String> history = ConversationMemoryStore.get().recentLines(v.getUUID(), who, cfg.historyLinesInPrompt);
-        String lastReply = ConversationMemoryStore.get().lastLine(v.getUUID(), who, ConversationMemoryStore.Speaker.VILLAGER);
+        List<String> recentReplies = ConversationMemoryStore.get().recentSpokenLines(v.getUUID(), who, ConversationMemoryStore.Speaker.VILLAGER, RepeatGuard.RECENT_REPLY_LIMIT);
+        TurnKey key = new TurnKey(v.getUUID(), p.getUUID());
+        long token = PLAYER_TURNS.begin(key);
         ConversationMemoryStore.get().append(v.getUUID(), vName, who, ConversationMemoryStore.Speaker.COMPANION, message, v.level().getGameTime());
         if (!McaVillagerUtil.canTalk(v)) {
+            PLAYER_TURNS.finish(key, token);
             dev.yucktheslime.tradeofimmersion.dialogue.DialogueNet.info(p, vName + " can't talk right now.");
             return;
         }
         AiBudget.noteInteraction(v.getUUID());
         if (!AiBudget.isActive(v)) {
+            PLAYER_TURNS.finish(key, token);
             dev.yucktheslime.tradeofimmersion.dialogue.DialogueNet.info(p, vName + " didn't answer (too many NPCs thinking nearby, try again in a moment).");
             return;
         }
         if (!CompanionBrain.trySlot()) {
+            PLAYER_TURNS.finish(key, token);
             dev.yucktheslime.tradeofimmersion.dialogue.DialogueNet.info(p, vName + " didn't answer (AI rate limit, try again in a moment).");
             return;
         }
@@ -193,37 +203,59 @@ public final class VillagerTalk {
         if (!heard.isEmpty()) ctx.put("overheard", GroupTalk.cut(String.join(" | ", heard.subList(Math.max(0, heard.size() - 2), heard.size())), 200));
         if (local != null) local.context(ctx);
         VillagerRequest req = new VillagerRequest(v.getUUID().toString(), vName, who, system, user, message, ctx, acts, false);
-        askVillager(p.getServer(), v.getUUID(), p.getUUID(), vName, who, message, prof, acts, req, lastReply, 0);
+        askVillager(p.getServer(), v.getUUID(), p.getUUID(), vName, who, message, prof, acts, req, recentReplies, 0, key, token, GroupTalk.playerInputToken(p.getUUID()));
     }
 
     /** Sends one player-villager turn through the LLM queue; {@code attempt} 1 is the repeat-guard retry. */
     private static void askVillager(MinecraftServer srv, UUID vid, UUID pid, String vName, String who, String message, VillagerProfile prof,
-                                    List<String> acts, VillagerRequest req, String lastReply, int attempt) {
-        LlmQueue.get().submit(() -> CompanionBrain.active().villagerTurn(req))
+                                    List<String> acts, VillagerRequest req, List<String> recentReplies, int attempt,
+                                    TurnKey key, long token, long inputToken) {
+        var backend = CompanionBrain.active();
+        LlmQueue.get().submit(() -> PLAYER_TURNS.current(key, token) && GroupTalk.samePlayerInput(pid, inputToken)
+                ? backend.villagerTurn(req)
+                : java.util.concurrent.CompletableFuture.completedFuture(null))
                 .whenComplete((reply, err) -> srv.execute(() -> {
+                    if (!PLAYER_TURNS.current(key, token)) return;
+                    if (!GroupTalk.samePlayerInput(pid, inputToken)) {
+                        PLAYER_TURNS.finish(key, token);
+                        return;
+                    }
                     VillagerEntityMCA vill = findVillager(srv, vid);
-                    if (vill == null) return;
+                    if (vill == null) { PLAYER_TURNS.finish(key, token); return; }
                     var pl = srv.getPlayerList().getPlayer(pid);
+                    if (pl == null || pl.level() != vill.level()) {
+                        PLAYER_TURNS.finish(key, token);
+                        return;
+                    }
                     String line = reply == null || reply.say() == null ? "" : reply.say();
                     boolean hasActions = reply != null && !reply.actions().isEmpty();
                     if (err != null || (line.isBlank() && !hasActions)) {
                         if (err != null) dev.yucktheslime.tradeofimmersion.util.QuietLog.warn("villager-line", "Villager line failed: {}", err.toString());
+                        PLAYER_TURNS.finish(key, token);
                         if (pl != null) dev.yucktheslime.tradeofimmersion.dialogue.DialogueNet.info(pl, vName + " didn't answer (AI unavailable).");
                         return;
                     }
                     String clean = line.replaceAll("^\"|\"$", "").trim();
-                    RepeatGuard.Verdict verdict = RepeatGuard.verdict(clean, lastReply, attempt, serverRetries(), true);
+                    String repeated = RepeatGuard.matchingRecent(clean, recentReplies);
+                    String lastReply = recentReplies.isEmpty() ? null : recentReplies.get(0);
+                    // Keep the existing single retry only for immediate repetition; older echoes are suppressed
+                    // without another provider call. Intentional brief replies ("yes", "no") remain usable.
+                    boolean immediate = repeated != null && RepeatGuard.similar(clean, lastReply);
+                    RepeatGuard.Verdict verdict = repeated == null ? RepeatGuard.Verdict.SPEAK
+                            : RepeatGuard.verdict(clean, repeated, attempt,
+                                backend instanceof dev.yucktheslime.tradeofimmersion.ai.KagrenacBackend k && k.has("repeat_guard"), immediate);
                     if (verdict == RepeatGuard.Verdict.RETRY && !hasActions) {
                         if (AiBudget.isActive(vill) && CompanionBrain.trySlot()) {
                             TradeOfImmersion.LOGGER.info("Villager {} repeated its last reply to {}; asking once more", vName, who);
                             String nudge = RepeatGuard.nudge(lastReply);
                             VillagerRequest again = new VillagerRequest(req.villagerId(), req.villagerName(), req.companionName(), req.system(),
                                     req.user() + "\n\n" + nudge, req.line() + "\n\n" + nudge, req.context(), req.actions(), req.mayStaySilent());
-                            askVillager(srv, vid, pid, vName, who, message, prof, acts, again, lastReply, attempt + 1);
+                            askVillager(srv, vid, pid, vName, who, message, prof, acts, again, recentReplies, attempt + 1, key, token, inputToken);
                             return;
                         }
                         verdict = RepeatGuard.Verdict.DROP;
                     }
+                    PLAYER_TURNS.finish(key, token);
                     if (verdict != RepeatGuard.Verdict.SPEAK && !clean.isEmpty()) {
                         TradeOfImmersion.LOGGER.info("Villager {} repeated its last reply to {} again; the line was dropped", vName, who);
                         if (pl != null && !hasActions) dev.yucktheslime.tradeofimmersion.dialogue.DialogueNet.info(pl, vName

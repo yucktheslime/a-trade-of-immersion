@@ -23,6 +23,7 @@ import java.util.Set;
 public final class RepeatGuard {
     /** History lines shorter than this (normalized) are too generic to dedupe against ("yes", "hello"). */
     static final int DEDUPE_MIN_CHARS = 12;
+    public static final int RECENT_REPLY_LIMIT = 6;
 
     private RepeatGuard() {
     }
@@ -51,6 +52,16 @@ public final class RepeatGuard {
         int inter = 0;
         for (String w : wa) if (wb.contains(w)) inter++;
         return (double) inter / union.size() >= 0.8;
+    }
+
+    /** Newest matching spoken reply; the supplied list is newest first, from the same speaker/partner only. */
+    public static String matchingRecent(String reply, List<String> recent) {
+        if (recent == null || normalize(reply).length() < DEDUPE_MIN_CHARS) return null;
+        int limit = Math.min(RECENT_REPLY_LIMIT, recent.size());
+        for (int i = 0; i < limit; i++) {
+            if (similar(reply, recent.get(i))) return recent.get(i);
+        }
+        return null;
     }
 
     /**

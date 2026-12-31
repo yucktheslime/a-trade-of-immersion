@@ -175,6 +175,22 @@ public final class ConversationMemoryStore {
         return null;
     }
 
+    /** Recent genuine spoken lines (newest first), with an exact partner filter. Action notes are excluded. */
+    public List<String> recentSpokenLines(UUID villager, String companionName, Speaker speaker, int cap) {
+        if (companionName == null || cap <= 0) return List.of();
+        VillagerLog log = log(villager);
+        List<String> out = new ArrayList<>();
+        synchronized (log) {
+            for (int i = log.entries.size() - 1; i >= 0 && out.size() < cap; i--) {
+                Entry e = log.entries.get(i);
+                if (e.speaker != speaker || !companionName.equals(e.companion)) continue;
+                if (e.text == null || e.text.isBlank() || e.text.startsWith("(")) continue;
+                out.add(e.text);
+            }
+        }
+        return out;
+    }
+
     /** Partner key under which lines a villager only overheard are kept (never a real name: names have no '~'). */
     public static final String OVERHEARD_KEY = "~heard";
     /** Max overheard lines kept per villager log. */

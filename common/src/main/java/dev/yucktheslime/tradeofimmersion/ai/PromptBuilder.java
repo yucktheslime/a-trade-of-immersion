@@ -174,7 +174,7 @@ public final class PromptBuilder {
         if (!skills.isBlank()) u.append(skills);
         u.append("== Now ==\n");
         if (eventType == null) u.append(speaker).append(" says to you (answer this): ").append(trigger)
-                .append("\nDo not repeat what you said before; respond to this line.");
+                .append("\nDo not repeat what you said before; respond to this line. If the speaker changed topics, follow their new topic. Use older memories only when relevant. If unclear, ask a short clarifying question.");
         else if (speaker != null && speaker.startsWith("villager:")) u.append(trigger);
         else u.append("Something happened: ").append(trigger);
         if (nudge != null && !nudge.isBlank()) u.append("\n").append(nudge);

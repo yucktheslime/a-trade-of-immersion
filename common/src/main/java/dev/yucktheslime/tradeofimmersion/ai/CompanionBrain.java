@@ -48,7 +48,9 @@ public final class CompanionBrain {
         long lastTurn;
         Pending pending;
         /** Bumped by every run and every cancel: a completion for an older generation is ignored. */
-        int gen;
+        volatile int gen;
+        /** Scoped to the actual conversation partner; do not use replies to another player for deduplication. */
+        final RecentReplies<String> recent = new RecentReplies<>();
     }
 
     /**
@@ -197,17 +199,18 @@ public final class CompanionBrain {
         if (!ToiConfig.get().enabled || c.getServer() == null) return;
         State s = STATES.computeIfAbsent(c.getUUID(), k -> new State());
         long now = System.currentTimeMillis();
-        // CHIM-style interruption: a new player line to a companion that is still thinking cancels the old turn
-        // on the Kagrenac server (cancel.php) and is answered right away.
-        if (s.inFlight && p.eventType == null && backend instanceof KagrenacBackend k && active() == k
-                && ToiConfig.get().kagrenacCancelOnInterrupt && AiBudget.isActive(c) && takeSlot(now)) {
-            k.cancel(KagrenacBackend.companionId(c.getUUID().toString()));
-            s.gen++;
-            s.inFlight = false;
+        // New player input supersedes the prior turn for every backend, even when the budget
+        // delays the replacement. Do not let an outdated response speak, act or start a retry.
+        if (p.playerLine()) {
+            if (s.inFlight) {
+                s.gen++;
+                s.inFlight = false;
+                if (backend instanceof KagrenacBackend k && active() == k
+                        && ToiConfig.get().kagrenacCancelOnInterrupt) {
+                    k.cancel(KagrenacBackend.companionId(c.getUUID().toString()));
+                }
+            }
             s.pending = null;
-            TradeOfImmersion.LOGGER.info("Kagrenac: {} was interrupted, old turn cancelled", c.name());
-            run(c, s, p);
-            return;
         }
         if (s.inFlight || now - s.lastTurn < ToiConfig.get().aiMinSecondsBetweenTurns * 1000
                 || !AiBudget.isActive(c) || !takeSlot(now)) {
@@ -237,7 +240,7 @@ public final class CompanionBrain {
             TradeOfImmersion.LOGGER.error("Prompt build failed", e);
             return;
         }
-        String lastSaid = !p.playerLine() ? null : p.lastSaid != null ? p.lastSaid : lastSaid(c);
+        List<String> recent = p.playerLine() ? s.recent.lines(p.speaker) : List.of();
         s.inFlight = true;
         s.lastTurn = System.currentTimeMillis();
         int gen = ++s.gen;
@@ -246,7 +249,7 @@ public final class CompanionBrain {
         UUID id = c.getUUID();
         CompletableFuture<AiReply> f;
         try {
-            f = LlmQueue.get().submit(() -> b.companionTurn(req));
+            f = LlmQueue.get().submit(() -> s.gen == gen ? b.companionTurn(req) : CompletableFuture.completedFuture(null));
         } catch (Exception e) {
             f = CompletableFuture.failedFuture(e);
         }
@@ -255,7 +258,7 @@ public final class CompanionBrain {
             s.inFlight = false;
             s.lastTurn = System.currentTimeMillis();
             CompanionEntity live = find(srv, id);
-            if (live == null) return; // unloaded or dead: drop the reply and its actions, send no result report
+            if (live == null || live != c || STATES.get(id) != s) return; // unloaded/replaced: drop reply and actions
             AiReply r = reply;
             Throwable root = err == null ? null : err.getCause() != null ? err.getCause() : err;
             if (root instanceof KagrenacBackend.StaleTurnException) {
@@ -277,11 +280,14 @@ public final class CompanionBrain {
                     // async fallback (short line or OpenAI-compatible): its reply is applied when it arrives
                     int g2 = ++s.gen;
                     s.inFlight = true;
-                    LlmQueue.get().submit(() -> fb.companionTurn(req)).whenComplete((r2, e2) -> srv.execute(() -> {
+                    LlmQueue.get().submit(() -> s.gen == g2 ? fb.companionTurn(req) : CompletableFuture.completedFuture(null)).whenComplete((r2, e2) -> srv.execute(() -> {
                         if (s.gen != g2) return;
                         s.inFlight = false;
                         CompanionEntity c2 = find(srv, id);
-                        if (c2 != null && e2 == null && r2 != null) apply(c2, r2, p);
+                        if (c2 == c && STATES.get(id) == s && e2 == null && r2 != null) {
+                            String echoed = RepeatGuard.matchingRecent(r2.say(), recent);
+                            apply(c2, echoed == null ? r2 : new AiReply("", r2.actions(), r2.learn(), r2.trace()), p);
+                        }
                     }));
                     return;
                 } else {
@@ -291,10 +297,11 @@ public final class CompanionBrain {
             } else {
                 ok++;
                 if (b == backend) dev.yucktheslime.tradeofimmersion.util.QuietLog.clear("ai-turn");
-                if (r != null && lastSaid != null) {
-                    r = guardRepeat(live, s, p, r, lastSaid, b);
-                    if (r == null) return; // asked once more
-                }
+            }
+            if (r == null) return;
+            if (!recent.isEmpty()) {
+                r = guardRepeat(live, s, p, r, recent, b);
+                if (r == null) return; // asked once more
             }
             apply(live, r, p);
         }));
@@ -305,9 +312,12 @@ public final class CompanionBrain {
      * is asked for once more with a note (unless Kagrenac already retried it, or the AI budget or per-minute cap says
      * no); a reply that still repeats keeps its actions but is not spoken. Returns null when a retry was started.
      */
-    private static AiReply guardRepeat(CompanionEntity c, State s, Pending p, AiReply r, String lastSaid, AiBackend b) {
+    private static AiReply guardRepeat(CompanionEntity c, State s, Pending p, AiReply r, List<String> recent, AiBackend b) {
+        String lastSaid = RepeatGuard.matchingRecent(r.say(), recent);
+        if (lastSaid == null) return r;
+        boolean immediate = RepeatGuard.similar(r.say(), recent.get(0));
         boolean serverRetried = b instanceof KagrenacBackend k && k.has("repeat_guard");
-        RepeatGuard.Verdict v = RepeatGuard.verdict(r.say(), lastSaid, p.nudge == null ? 0 : 1, serverRetried, true);
+        RepeatGuard.Verdict v = RepeatGuard.verdict(r.say(), lastSaid, p.nudge == null ? 0 : 1, serverRetried, immediate);
         if (v == RepeatGuard.Verdict.SPEAK) return r;
         if (v == RepeatGuard.Verdict.RETRY && r.actions().isEmpty() && AiBudget.isActive(c) && takeSlot(System.currentTimeMillis())) {
             TradeOfImmersion.LOGGER.info("{} repeated its last line; asking once more", c.name());
@@ -326,6 +336,10 @@ public final class CompanionBrain {
     private static void apply(CompanionEntity c, AiReply r, Pending p) {
         if (r.say() != null && !r.say().isBlank()) {
             c.say(r.say());
+            if (p.playerLine()) {
+                State state = STATES.get(c.getUUID());
+                if (state != null) state.recent.add(p.speaker, r.say());
+            }
             dev.yucktheslime.tradeofimmersion.voice.VoiceSync.spoke(c, KagrenacBackend.companionId(c.getUUID().toString()), r.say(),
                     r.trace() == null ? "" : r.trace().requestId(), c.getGender());
             if (p.speaker != null && p.speaker.startsWith("villager:")) {
@@ -392,9 +406,9 @@ public final class CompanionBrain {
     /** The companion died or was removed: cancel its in-flight Kagrenac turn. */
     public static void onCompanionGone(CompanionEntity c) {
         State s = STATES.remove(c.getUUID());
-        if (s != null && s.inFlight && backend instanceof KagrenacBackend k) {
+        if (s != null && s.inFlight) {
             s.gen++;
-            k.cancel(KagrenacBackend.companionId(c.getUUID().toString()));
+            if (backend instanceof KagrenacBackend k) k.cancel(KagrenacBackend.companionId(c.getUUID().toString()));
         }
         AiBudget.onNpcUnloaded(c.getUUID());
     }

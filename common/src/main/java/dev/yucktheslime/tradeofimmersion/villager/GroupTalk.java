@@ -46,6 +46,12 @@ public final class GroupTalk {
     static final long OVERHEARD_MAX_AGE_MS = 5 * 60_000L;
 
     private static final GroupJoinPolicy POLICY = new GroupJoinPolicy();
+    private static final dev.yucktheslime.tradeofimmersion.ai.TurnFence<UUID> PLAYER_INPUT =
+            new dev.yucktheslime.tradeofimmersion.ai.TurnFence<>();
+    public static void newPlayerInput(UUID player) { PLAYER_INPUT.begin(player); }
+    public static long playerInputToken(UUID player) { return PLAYER_INPUT.token(player); }
+    public static boolean samePlayerInput(UUID player, long token) { return PLAYER_INPUT.token(player) == token; }
+
     private static final Set<UUID> THINKING = ConcurrentHashMap.newKeySet();
 
     private GroupTalk() {
@@ -53,6 +59,7 @@ public final class GroupTalk {
 
     public static void clear() {
         POLICY.clear();
+        PLAYER_INPUT.clear();
         THINKING.clear();
     }
 
@@ -184,7 +191,7 @@ public final class GroupTalk {
         String pl0 = playerLine == null ? "" : cut(playerLine, 300), re0 = reply == null ? "" : cut(reply, 300);
         heard.removeIf(h -> h.endsWith(": " + pl0) || h.endsWith(": " + re0)); // those are in "Just now"
         heard = RepeatGuard.dedupeHeard(heard, history, vName, Math.max(1, Math.min(6, cfg.groupOverheardLinesInPrompt)));
-        String lastOwn = ConversationMemoryStore.get().lastLine(v.getUUID(), null, ConversationMemoryStore.Speaker.VILLAGER);
+        List<String> recentOwn = ConversationMemoryStore.get().recentSpokenLines(v.getUUID(), who, ConversationMemoryStore.Speaker.VILLAGER, RepeatGuard.RECENT_REPLY_LIMIT);
         String exchange = who + " said to " + targetName + ": \"" + cut(playerLine, 240) + "\"\n" + targetName + " answered: \"" + cut(reply, 240) + "\"";
         String system = "You are " + vName + ", a villager in a Minecraft village (MCA). " + prof.describe()
                 + "\nYou are standing nearby while " + who + " talks with " + targetName + ". Also here: " + String.join(", ", present) + ". "
@@ -208,11 +215,15 @@ public final class GroupTalk {
         if (!heard.isEmpty()) ctx.put("overheard", cut(String.join(" | ", heard.subList(Math.max(0, heard.size() - 2), heard.size())), 200));
         MinecraftServer srv = player.getServer();
         UUID vid = v.getUUID(), pid = player.getUUID();
+        long inputToken = playerInputToken(pid);
         THINKING.add(vid);
         VillagerRequest req = new VillagerRequest(vid.toString(), vName, who, system, user, line, ctx, List.of(), true);
-        LlmQueue.get().submit(() -> CompanionBrain.active().villagerTurn(req))
+        LlmQueue.get().submit(() -> samePlayerInput(pid, inputToken)
+                ? CompanionBrain.active().villagerTurn(req)
+                : java.util.concurrent.CompletableFuture.completedFuture(null))
                 .whenComplete((r, err) -> srv.execute(() -> {
                     THINKING.remove(vid);
+                    if (!samePlayerInput(pid, inputToken)) return;
                     VillagerEntityMCA vill = VillagerTalk.findVillager(srv, vid);
                     if (vill == null || !vill.isAlive()) return;
                     if (err != null) {
@@ -222,7 +233,7 @@ public final class GroupTalk {
                     String said = r == null || r.say() == null ? "" : r.say().replaceAll("^\"|\"$", "").trim();
                     if (GroupJoinPolicy.isSilent(said)) return;
                     // a joiner that only echoes its own last line or the answer it reacts to stays quiet (0.6.4)
-                    if (RepeatGuard.similar(said, lastOwn) || RepeatGuard.similar(said, reply)) {
+                    if (RepeatGuard.matchingRecent(said, recentOwn) != null || RepeatGuard.similar(said, reply)) {
                         QuietLog.warn("villager-join-repeat", "Group join line from {} repeated an earlier line; skipped", vName);
                         return;
                     }
