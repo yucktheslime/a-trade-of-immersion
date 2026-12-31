@@ -20,8 +20,9 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
-          run-id: 52991285867
-          name: a-trade-of-immersion-neoforge-1.21.1
+          run-id: 52992267982
+          artifact-ids: 18341306155
+          merge-multiple: true
           path: ${{ runner.temp }}/exact-toi
       - uses: actions/download-artifact@v4
         with:
@@ -32,7 +33,8 @@ jobs:
           path: ${{ runner.temp }}/exact-producer
       - name: Acquire pinned pack dependencies and verify exact TOI
         run: |
-          sha256sum "$RUNNER_TEMP/exact-toi/"*.jar
+          test -f "$RUNNER_TEMP/exact-toi/a-trade-of-immersion-neoforge-0.6.9.jar"
+          sha256sum "$RUNNER_TEMP/exact-toi/a-trade-of-immersion-neoforge-0.6.9.jar"
           echo '8eb7aab9bbe573faba1435bba7d4e914018ff1f423f8c6cf425240bebead584a  '${RUNNER_TEMP}'/exact-producer/hearthwright-toi-integration-neoforge-0.1.0.jar' | sha256sum -c -
           python3 scripts/fetch_hearthwright_producer_deps.py "$RUNNER_TEMP/hearthwright-deps"
       - name: Build producer and isolated fixture
