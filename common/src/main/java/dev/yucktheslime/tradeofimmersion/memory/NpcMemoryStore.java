@@ -11,6 +11,8 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -84,7 +86,7 @@ public final class NpcMemoryStore {
                     synchronized (m) {
                         json = GSON.toJson(m);
                     }
-                    Files.writeString(dir.resolve(id + ".json"), json, StandardCharsets.UTF_8);
+                    writeAtomically(id,json);
                     dirty.remove(id);
                 } catch (IOException e) {
                     TradeOfImmersion.LOGGER.warn("Could not save memory for {} before unload", id, e);
@@ -96,6 +98,15 @@ public final class NpcMemoryStore {
         }
         cache.remove(id);
         dirty.remove(id);
+    }
+
+    private void writeAtomically(UUID id,String json) throws IOException {
+        Path file=dir.resolve(id+".json"), tmp=dir.resolve(id+".json.tmp");
+        try {
+            Files.writeString(tmp,json,StandardCharsets.UTF_8);
+            try { Files.move(tmp,file,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING); }
+            catch (AtomicMoveNotSupportedException unsupported) { Files.move(tmp,file,StandardCopyOption.REPLACE_EXISTING); }
+        } finally { Files.deleteIfExists(tmp); }
     }
 
     private Memory load(UUID id) {
@@ -139,6 +150,14 @@ public final class NpcMemoryStore {
         }
     }
 
+    /** Recall recent and relevant older memories without new AI requests or disk scans. */
+    public List<Line> recallEvents(UUID npc, String query, int count) {
+        Memory m = memory(npc);
+        synchronized (m) {
+            return RelevantMemory.recall(m.events, query, count, Line::text);
+        }
+    }
+
     public List<Line> recentChat(UUID npc, int n) {
         Memory m = memory(npc);
         synchronized (m) {
@@ -156,7 +175,7 @@ public final class NpcMemoryStore {
                 synchronized (m) {
                     json = GSON.toJson(m);
                 }
-                Files.writeString(dir.resolve(id + ".json"), json, StandardCharsets.UTF_8);
+                writeAtomically(id,json);
                 dirty.remove(id);
             } catch (IOException e) {
                 TradeOfImmersion.LOGGER.warn("Could not save memory for {}", id, e);

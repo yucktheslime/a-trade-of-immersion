@@ -157,9 +157,9 @@ public final class PromptBuilder {
         if (!villagerNames.isEmpty()) ctx.put("villagers", String.join(", ", villagerNames));
 
         // ---- memory
-        var events = NpcMemoryStore.get().recentEvents(c.getUUID(), cfg.memoryEventsInPrompt);
+        var events = NpcMemoryStore.get().recallEvents(c.getUUID(), trigger, cfg.memoryEventsInPrompt);
         if (!events.isEmpty()) {
-            u.append("== Things you remember (oldest first) ==\n");
+            u.append("== Recent and relevant things you remember (oldest first) ==\n");
             long now = System.currentTimeMillis();
             for (var e : events) u.append("- ").append(ago(now - e.time())).append(": ").append(e.text()).append('\n');
             ctx.put("recent_event", events.get(events.size() - 1).text());

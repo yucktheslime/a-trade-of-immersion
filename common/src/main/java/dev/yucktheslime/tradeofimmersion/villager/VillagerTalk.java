@@ -62,7 +62,8 @@ public final class VillagerTalk {
                 + "\nA traveller named " + c.name() + " (who travels with " + c.getOwnerName() + ") is talking to you. "
                 + replyRules(cfg)
                 + "Let your personality, mood and how much you like " + c.getOwnerName() + " show. Never mention being an AI.";
-        String user = prompt(history, List.of(), c.name(), message);
+        var local = cfg.villagerLocalAwareness ? VillagerScene.snapshot(v, message) : null;
+        String user = (local == null ? "" : local.prompt()) + prompt(history, List.of(), c.name(), message);
         Map<String, String> ctx = new LinkedHashMap<>();
         ctx.put("profession", prof.profession());
         ctx.put("personality", prof.personality());
@@ -70,6 +71,7 @@ public final class VillagerTalk {
         ctx.put("speaker_owner", c.getOwnerName());
         ctx.put("persona", prof.describe());
         ctx.put("reply_max_words", String.valueOf(maxWords(cfg)));
+        if (local != null) local.context(ctx);
         MinecraftServer srv = c.getServer();
         UUID cid = c.getUUID(), vid = v.getUUID();
         LlmQueue.get().submit(() -> CompanionBrain.active().villagerLine(new VillagerRequest(vid.toString(), vName, c.name(), system, user, message, ctx)))
@@ -178,7 +180,8 @@ public final class VillagerTalk {
                 ? RepeatGuard.dedupeHeard(ConversationMemoryStore.get().recentOverheard(v.getUUID(), 12, GroupTalk.OVERHEARD_MAX_AGE_MS),
                         history, vName, Math.max(0, Math.min(4, cfg.groupOverheardLinesInPrompt)))
                 : List.of();
-        String user = prompt(history, heard, who, message);
+        var local = cfg.villagerLocalAwareness ? VillagerScene.snapshot(v, message) : null;
+        String user = (local == null ? "" : local.prompt()) + prompt(history, heard, who, message);
         Map<String, String> ctx = new LinkedHashMap<>();
         ctx.put("profession", prof.profession());
         ctx.put("personality", prof.personality());
@@ -188,6 +191,7 @@ public final class VillagerTalk {
         ctx.put("persona", prof.describe());
         ctx.put("reply_max_words", String.valueOf(maxWords(cfg)));
         if (!heard.isEmpty()) ctx.put("overheard", GroupTalk.cut(String.join(" | ", heard.subList(Math.max(0, heard.size() - 2), heard.size())), 200));
+        if (local != null) local.context(ctx);
         VillagerRequest req = new VillagerRequest(v.getUUID().toString(), vName, who, system, user, message, ctx, acts, false);
         askVillager(p.getServer(), v.getUUID(), p.getUUID(), vName, who, message, prof, acts, req, lastReply, 0);
     }

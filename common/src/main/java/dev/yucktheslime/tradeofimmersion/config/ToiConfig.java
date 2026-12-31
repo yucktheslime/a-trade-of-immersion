@@ -277,6 +277,8 @@ public final class ToiConfig {
 
     /** Blocks within which deaths/attacks are remembered by a companion. */
     public double eventAwarenessRadius = 32.0;
+    /** Give MCA villagers bounded local witnessed events and real surroundings in their conversation context. */
+    public boolean villagerLocalAwareness = true;
     /** Let companions react (with an AI turn) to important events: owner hurt/died, companion hurt by a player, item given. */
     public boolean reactToEvents = true;
     /** Max events kept per companion memory file. */

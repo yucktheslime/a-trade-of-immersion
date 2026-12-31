@@ -1,0 +1,30 @@
+# Trade of Immersion — MCA living-world roadmap
+
+**Scope:** TOI remains an AI and world-awareness extension for existing MCA Reborn characters. MCA owns family, hearts, profession, personality, movement, inventory and identity. Tensura/Hearthwright and other gameplay mods retain their own skills, world state, quests, permissions and rewards. Do not replace entities or introduce another competing AI/relationship engine. Custom body rendering and physics should ship in a separate optional mod, preserving existing saved data.
+
+## Reference patterns
+
+- [MCA AI Expansion](https://github.com/Ha-TheNut/mca-ai-expansion): standing orders, commitments, meaningful refusals and actions with family/mood context.
+- [VillAIgence](https://github.com/True-Ruslan/villAIgence/blob/1.21.1/docs/PROJECT_STATE.md): persistent factual observations versus reports, bounded recall and NPC rumor propagation. It is an MCA-derived replacement, **not** a companion dependency.
+- [AI Pal](https://modrinth.com/mod/ai-pal): small, deterministic task engine with occasional model decisions; not a NeoForge dependency.
+- [Mercenary Horn](https://www.curseforge.com/minecraft/mc-mods/mercenary-horn/files/10152907): ambient banter, morale and distinction between environmental stress and mistreatment.
+- [CHIM Oghma](https://dwemerdynamics.com/chim/oghma/): character-scoped lore, witness provenance, faction/local rumor spread, current-save facts.
+- [CHIM Background Life](https://dwemerdynamics.com/chim/living-world/): cautious separation of observing existing schedules from driving AI actions.
+- [RimTalk](https://github.com/jlibrary/RimTalk/blob/main/README.md): snapshot on game thread, asynchronous dialogue requests, apply results on game thread, priority queue, bounded memory.
+
+These are architectural comparisons, not dependencies or claims of compatibility.
+
+## Delivery order
+
+1. **Grounded recall (first slice):** cheap relevance ranking plus recent events, per-NPC file, capped queries, actual MCA local scene and witnessed danger. No added model requests or new gameplay mutations. Test old relevant facts, duplicate noise, memory eviction/reload and real witnesses with occlusion and multiplayer controls.
+2. **Local social initiative:** event-driven remarks and bounded off-duty conversations between nearby NPCs; respect native schedules, sleep, combat, friendship and permissions. No idle LLM loops. Budget per-player and per-world; direct player chat takes precedence. Persist conversation results, don't globally leak private knowledge.
+3. **Commitments and goals:** explicit task receipts and persistent due dates tied to actual MCA jobs/PlayerEngine or incumbent quest systems; the AI may propose but only validated tools can change state. A promise isn't proof of completion.
+4. **World continuity:** deterministic summary of actual events during absence, rumor provenance and local/faction scoping, death and family changes; no invented history. Existing Kagrenac advanced memory continues to work; optional backend enhancement must preserve protocol caps and offline behavior.
+5. **Expressive delivery:** use existing MCA look, animations and speech events to fit personality/context; no extra rendering systems in TOI. Standalone body add-on can opt into other body mod rendering when available.
+
+## Performance gates
+
+- Native Minecraft actions, events and schedules remain authoritative and functional offline.
+- No global every-tick entity scan or model generation. Bounded nearby witnesses and turn-only retrieval; long-lived records saved atomically, released through existing LRU.
+- Reuse existing active-NPC cap, proximity culling and request queue. Check server tick times, memory use, model calls and queue pressure with single-player and dedicated multiplayer at low/high NPC populations. Distinguish pure tests, actual native tests, and a real full-pack playtest.
+- No paid service required; no automatic provider switch or background generation charged to players. No live save modification during development.

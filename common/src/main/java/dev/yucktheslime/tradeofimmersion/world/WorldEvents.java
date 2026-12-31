@@ -62,6 +62,7 @@ public final class WorldEvents {
         String text = who(dead) + (killer != null ? " was killed by " + who(killer) : " died (" + source.getMsgId() + ")");
         boolean notable = dead instanceof Player || dead instanceof VillagerEntityMCA || dead instanceof CompanionEntity || dead.hasCustomName();
         forwardDeath(dead, source, killer, notable);
+        if (notable) dev.yucktheslime.tradeofimmersion.villager.VillagerScene.observe(dead, "death", text);
         for (CompanionEntity c : companionsNear(dead, r)) {
             boolean mine = killer == c;
             if (!notable && !mine && dead.distanceToSqr(c) > 16 * 16) continue;
@@ -130,6 +131,8 @@ public final class WorldEvents {
                     who(attacker) + " attacked " + who(victim) + " (" + Math.round(amount) + " damage, health "
                             + Math.max(0, Math.round(victim.getHealth() - amount)) + "/" + Math.round(victim.getMaxHealth()) + ") at " + where(victim), ctx);
         }
+        if (social) dev.yucktheslime.tradeofimmersion.villager.VillagerScene.observe(victim, "attack",
+                who(attacker) + " attacked " + who(victim));
         if (!playerOrVillager) return EventResult.pass();
         for (CompanionEntity c : companionsNear(victim, ToiConfig.get().eventAwarenessRadius)) {
             if (victim == c) continue; // CompanionEntity.hurt records its own damage
