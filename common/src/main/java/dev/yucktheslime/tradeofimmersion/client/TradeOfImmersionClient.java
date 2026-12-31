@@ -14,5 +14,6 @@ public final class TradeOfImmersionClient {
                 (stack, tint) -> tint == 0 ? 0xFF3A6EA5 : 0xFFE8C07D, ModRegistry.COMPANION_SPAWN_EGG);
         dev.yucktheslime.tradeofimmersion.client.dialogue.DialogueClient.init();
         dev.yucktheslime.tradeofimmersion.client.voice.VoiceClient.init();
+        dev.yucktheslime.tradeofimmersion.client.fixture.ToiClientFixture.init();
     }
 }

@@ -52,3 +52,15 @@ shadowJar {
 remapJar {
     inputFile.set shadowJar.archiveFile
 }
+
+// Only on this disposable fixture branch, never in the released JAR.
+loom {
+    runs {
+        client {
+            runDir "run-client-fixture"
+            vmArg "-Dtoi.clientFixture=true"
+            vmArg "-Xmx2G"
+            programArgs "--quickPlayMultiplayer", "127.0.0.1:25565", "--width", "960", "--height", "540"
+        }
+    }
+}

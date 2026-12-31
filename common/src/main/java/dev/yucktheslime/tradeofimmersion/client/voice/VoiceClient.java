@@ -72,6 +72,7 @@ public final class VoiceClient {
         return CLAIMS.consume(speaker, VoiceLineKey.of(text), () -> {
             try {
                 nativeFallback = true;
+                dev.yucktheslime.tradeofimmersion.client.fixture.ToiClientFixture.noteFallback(text.getString());
                 SpeechManager.INSTANCE.onChatMessage(text, speaker);
             } catch (RuntimeException | LinkageError ignored) {
             } finally { nativeFallback = false; }
