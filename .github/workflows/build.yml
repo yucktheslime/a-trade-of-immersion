@@ -65,3 +65,32 @@ jobs:
             !fabric/build/libs/*-dev-shadow.jar
             !fabric/build/libs/*-sources.jar
           if-no-files-found: error
+
+      - name: Verify disjoint NeoForge mod artifacts
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import zipfile, tomllib
+          def jar(folder):
+              jars=[p for p in Path(folder).glob('*.jar') if not p.name.endswith(('-dev-shadow.jar','-sources.jar','-dev.jar'))]
+              assert len(jars)==1,jars
+              return zipfile.ZipFile(jars[0])
+          with jar('neoforge/build/libs') as core, jar('bodyshapes/build/libs') as body:
+              c=tomllib.loads(core.read('META-INF/neoforge.mods.toml').decode())
+              b=tomllib.loads(body.read('META-INF/neoforge.mods.toml').decode())
+              assert [m['modId'] for m in c['mods']]==['tradeofimmersion']
+              assert [m['modId'] for m in b['mods']]==['mcabodyshapes']
+              assert not any(x.startswith('dev/yucktheslime/mcabodyshapes/') for x in core.namelist())
+              assert not any(x.startswith('dev/yucktheslime/tradeofimmersion/') for x in body.namelist())
+              assert all(d['modId']!='tradeofimmersion' or d['type']=='optional' for d in b['dependencies']['mcabodyshapes'])
+          PY
+
+      - name: Upload standalone MCA Body Shapes jar
+        uses: actions/upload-artifact@v4
+        with:
+          name: mca-body-shapes-neoforge-1.21.1
+          path: |
+            bodyshapes/build/libs/*.jar
+            !bodyshapes/build/libs/*-sources.jar
+            !bodyshapes/build/libs/*-dev.jar
+          if-no-files-found: error

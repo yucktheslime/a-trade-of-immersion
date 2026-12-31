@@ -1,0 +1,15 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "dev.yucktheslime.mcabodyshapes.compat.toi",
+  "plugin": "dev.yucktheslime.mcabodyshapes.compat.toi.McabpMixinPlugin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [],
+  "client": [
+    "McabpEntityConfigMixin",
+    "McabpGenderLayerMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

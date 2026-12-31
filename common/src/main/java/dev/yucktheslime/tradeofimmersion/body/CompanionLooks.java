@@ -30,8 +30,7 @@ public final class CompanionLooks {
     private static final List<String> DROP = List.of("CustomName", "CustomNameVisible", "Age", "AgeState", "FamilyTreeNewFatherName",
             "FamilyTreeNewMotherName", "FamilyTreeNewSpouseName", "InfectionProgress");
     private static boolean dirty;
-    private static Boolean bodyShapesMissing;
-    private static Method bsHasSaved, bsRandom, bsSet;
+
 
     private CompanionLooks() {
     }
@@ -73,7 +72,7 @@ public final class CompanionLooks {
                 dirty = true;
             }
         }
-        if (d != null && d.mcaLook() && CompanionShapeEligibility.isShapeable(c)) assignBodyShape(c);
+
     }
 
     /** Saves and syncs once per server tick when looks were added. */
@@ -127,26 +126,4 @@ public final class CompanionLooks {
                 v.getClothes(), v.getHairStyleId());
     }
 
-    /** MCA Body Shapes (optional, NeoForge): a random adult body like the addon gives MCA villagers. Reflection only. */
-    private static void assignBodyShape(Entity e) {
-        if (!CompanionShapeEligibility.isShapeable(e)) return;
-        if (Boolean.TRUE.equals(bodyShapesMissing)) return;
-        try {
-            if (bodyShapesMissing == null) {
-                bodyShapesMissing = !Platform.isModLoaded("mcabodyshapes");
-                if (bodyShapesMissing) return;
-                Class<?> bs = Class.forName("dev.yucktheslime.mcabodyshapes.body.BodyShape");
-                bsHasSaved = bs.getMethod("hasSaved", Entity.class);
-                bsRandom = bs.getMethod("random", RandomSource.class);
-                bsSet = bs.getMethod("set", Entity.class, bs);
-                TradeOfImmersion.LOGGER.info("[tradeofimmersion] MCA Body Shapes found: companions get a random body shape like villagers");
-            }
-            if (!(Boolean) bsHasSaved.invoke(null, e)) {
-                bsSet.invoke(null, e, bsRandom.invoke(null, ((net.minecraft.world.entity.LivingEntity) e).getRandom()));
-            }
-        } catch (Throwable t) {
-            bodyShapesMissing = true;
-            TradeOfImmersion.LOGGER.warn("[tradeofimmersion] MCA Body Shapes is installed but its API changed; companions keep MCA's default body", t);
-        }
-    }
 }

@@ -14,7 +14,7 @@ import java.lang.reflect.Method;
  */
 public final class BodyShapesClient {
     private static Boolean off;
-    private static Method get, height;
+    private static Method get, height, shouldShape;
 
     private BodyShapesClient() {
     }
@@ -27,8 +27,11 @@ public final class BodyShapesClient {
                 if (off) return 1.0f;
                 Class<?> shape = Class.forName("dev.yucktheslime.mcabodyshapes.body.BodyShape");
                 get = shape.getMethod("get", Entity.class);
-                height = Class.forName("dev.yucktheslime.mcabodyshapes.client.BodyShapeApplier").getMethod("heightMultiplier", shape);
+                var applier=Class.forName("dev.yucktheslime.mcabodyshapes.client.BodyShapeApplier");
+                height=applier.getMethod("heightMultiplier",shape);
+                shouldShape=applier.getMethod("shouldShape",net.minecraft.world.entity.LivingEntity.class);
             }
+            if (!(e instanceof net.minecraft.world.entity.LivingEntity) || !Boolean.TRUE.equals(shouldShape.invoke(null,e)))return 1f;
             float h = (Float) height.invoke(null, get.invoke(null, e));
             return h > 0.1f && h < 3f ? h : 1.0f;
         } catch (Throwable t) {

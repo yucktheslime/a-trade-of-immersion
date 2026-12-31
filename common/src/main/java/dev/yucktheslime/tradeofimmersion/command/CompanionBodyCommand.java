@@ -89,14 +89,7 @@ public final class CompanionBodyCommand {
                 .then(Commands.literal("gender").then(Commands.argument("companion", StringArgumentType.string()).suggests(COMPANIONS)
                         .then(Commands.argument("gender", StringArgumentType.word())
                                 .suggests((c, b) -> SharedSuggestionProvider.suggest(List.of("male", "female", "neutral", "auto"), b))
-                                .executes(CompanionBodyCommand::gender))))
-                .then(Commands.literal("body").then(companion
-                        .executes(CompanionBodyCommand::show)
-                        .then(Commands.literal("reset").executes(CompanionBodyCommand::reset))
-                        .then(Commands.argument("gene", StringArgumentType.word())
-                                .suggests((c, b) -> SharedSuggestionProvider.suggest(availableGenes().keySet(), b))
-                                .then(Commands.argument("value", FloatArgumentType.floatArg(0f, 1f))
-                                        .executes(CompanionBodyCommand::setGene))))));
+                                .executes(CompanionBodyCommand::gender)))));
     }
 
     private record Target(UUID id, String name) {

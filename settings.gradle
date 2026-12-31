@@ -12,3 +12,5 @@ rootProject.name = "a-trade-of-immersion"
 include "common"
 include "fabric"
 include "neoforge"
+
+include "bodyshapes"

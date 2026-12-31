@@ -1,0 +1,64 @@
+modLoader = "javafml"
+loaderVersion = "[4,)"
+license = "LGPL-3.0-or-later AND MIT"
+
+[[mods]]
+modId = "mcabodyshapes"
+version = "${version}"
+displayName = "MCA Body Shapes"
+authors = "yucktheslime"
+description = '''
+Adds saved body-shape sliders, clothed seat geometry with optional bounce, and a pregnancy belly to MCA Reborn villagers.
+Clothed body proportions only. This add-on is strictly non-explicit. Independent optional body add-on. TOI pregnancy phases are supported when TOI is installed.
+'''
+
+[[mixins]]
+config = "mcabodyshapes.mixins.json"
+
+[[mixins]]
+config = "mcabodyshapes.toi-mcabp.mixins.json"
+
+[[dependencies.mcabodyshapes]]
+modId = "neoforge"
+type = "required"
+versionRange = "[21.1,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.mcabodyshapes]]
+modId = "minecraft"
+type = "required"
+versionRange = "[1.21.1,1.22)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.mcabodyshapes]]
+modId = "mca"
+type = "required"
+versionRange = "[7.7,8.0)"
+ordering = "AFTER"
+side = "BOTH"
+
+# Optional TOI integration; no required TOI dependency.
+[[dependencies.mcabodyshapes]]
+modId = "tradeofimmersion"
+type = "optional"
+versionRange = "*"
+ordering = "AFTER"
+side = "BOTH"
+
+# MCA: Female Gender Physics, optional: each female NPC is rolled once between its bust and TOI's own (boobs config); never both.
+[[dependencies.mcabodyshapes]]
+modId = "mcabp"
+type = "optional"
+versionRange = "*"
+ordering = "NONE"
+side = "BOTH"
+
+# MCA Expressions, optional: body-part scales are applied after setupAnim so its animations keep their motion.
+[[dependencies.mcabodyshapes]]
+modId = "mcaexpressions"
+type = "optional"
+versionRange = "*"
+ordering = "NONE"
+side = "BOTH"

@@ -1,0 +1,21 @@
+version = rootProject.body_shapes_version
+base { archivesName = "mca-body-shapes-neoforge" }
+architectury { platformSetupLoomIde(); neoForge() }
+dependencies {
+    neoForge "net.neoforged:neoforge:${rootProject.neoforge_version}"
+    modImplementation "maven.modrinth:minecraft-comes-alive-reborn:${rootProject.mca_neoforge_version}"
+    // Compile optional TOI bridge only; no TOI classes are bundled, no runtime dependency.
+    compileOnly(project(path:':common', configuration:'namedElements')) { transitive=false }
+    modCompileOnly "curse.maven:mca-female-gender-physics-1710127:${rootProject.mcabp_neoforge_file}"
+    testImplementation "org.junit.jupiter:junit-jupiter:5.11.4"
+    testRuntimeOnly "org.junit.platform:junit-platform-launcher:1.11.4"
+}
+processResources {
+    inputs.property 'version', project.version
+    filesMatching('META-INF/neoforge.mods.toml') { expand version: project.version }
+}
+tasks.withType(AbstractArchiveTask).configureEach {
+    exclude "dev/yucktheslime/mcabodyshapes/devshot/**"
+    exclude "assets/mcabodyshapes/skins/devshot/**"
+}
+test { useJUnitPlatform() }
