@@ -102,18 +102,13 @@ public final class KagrenacBackend implements AiBackend {
             TradeOfImmersion.LOGGER.warn("Kagrenac URL {} is not local: a token is required (kagrenacToken or env TOI_KAGRENAC_TOKEN). Only the health check (no game data) is sent until one is set.", safeUrl(url));
         }
         if (url.toLowerCase(Locale.ROOT).startsWith("http:")) {
-            TradeOfImmersion.LOGGER.warn("Kagrenac URL {} uses plain http over the internet: the token and conversations travel unencrypted. Use an https tunnel (Cloudflare Tunnel, Tailscale Funnel).", safeUrl(url));
+            TradeOfImmersion.LOGGER.warn("Kagrenac URL {} uses plain http over the internet: remote plaintext requests will be refused. Use an https tunnel (Cloudflare Tunnel, Tailscale Funnel).", safeUrl(url));
         }
     }
 
     /** The URL without any user:password part, for logs and status. */
     public static String safeUrl(String url) {
-        try {
-            URI u = URI.create(url.trim());
-            return u.getUserInfo() == null ? url.trim() : new URI(u.getScheme(), null, u.getHost(), u.getPort(), u.getPath(), null, null).toString();
-        } catch (Exception e) {
-            return "(invalid URL)";
-        }
+        return dev.yucktheslime.tradeofimmersion.security.SafeTransport.origin(url);
     }
 
     public boolean healthy() {
@@ -609,7 +604,7 @@ public final class KagrenacBackend implements AiBackend {
         b.addProperty("text", cut(text, 1000));
         HttpRequest.Builder rb;
         try {
-            rb = request("speak.php", Math.max(10, ToiConfig.get().aiTimeoutSeconds)).POST(HttpRequest.BodyPublishers.ofString(b.toString()));
+            rb = request("speak.php", Math.max(10, ToiConfig.get().aiTimeoutSeconds)).POST(HttpRequest.BodyPublishers.ofString(dev.yucktheslime.tradeofimmersion.security.SensitiveData.outbound(b).toString()));
         } catch (RuntimeException e) {
             return CompletableFuture.failedFuture(e);
         }
@@ -665,7 +660,7 @@ public final class KagrenacBackend implements AiBackend {
             }
             if ("stt_disabled".equals(code)) throw new IllegalStateException("speech to text is off on the Kagrenac server (dashboard: Voice)");
             if (resp.statusCode() == 404) throw new IllegalStateException("listen.php not found (update the Kagrenac server)");
-            throw new IllegalStateException(!message.isBlank() ? message : "listen.php HTTP " + resp.statusCode() + (code.isBlank() ? "" : " " + code));
+            throw new IllegalStateException("listen.php HTTP " + resp.statusCode());
         });
     }
 
@@ -677,7 +672,7 @@ public final class KagrenacBackend implements AiBackend {
         body.addProperty("protocol", 1);
         HttpRequest.Builder rb;
         try {
-            rb = request("npc_voice.php", 15).POST(HttpRequest.BodyPublishers.ofString(body.toString()));
+            rb = request("npc_voice.php", 15).POST(HttpRequest.BodyPublishers.ofString(dev.yucktheslime.tradeofimmersion.security.SensitiveData.outbound(body).toString()));
         } catch (RuntimeException e) {
             return CompletableFuture.failedFuture(e);
         }
@@ -698,7 +693,7 @@ public final class KagrenacBackend implements AiBackend {
     public CompletableFuture<String> refreshHealth() {
         HttpRequest r;
         try {
-            r = HttpRequest.newBuilder(URI.create(url("health.php"))).timeout(Duration.ofSeconds(5)).GET().build();
+            r = HttpRequest.newBuilder(dev.yucktheslime.tradeofimmersion.security.SafeTransport.checked(url("health.php"))).timeout(Duration.ofSeconds(5)).GET().build();
         } catch (RuntimeException e) {
             healthy = false;
             serverInfo = "bad kagrenacBaseUrl";
@@ -744,7 +739,7 @@ public final class KagrenacBackend implements AiBackend {
     }
 
     private HttpRequest.Builder request(String endpoint, int timeoutSeconds) {
-        HttpRequest.Builder rb = HttpRequest.newBuilder(URI.create(url(endpoint)))
+        HttpRequest.Builder rb = HttpRequest.newBuilder(dev.yucktheslime.tradeofimmersion.security.SafeTransport.checked(url(endpoint)))
                 .timeout(Duration.ofSeconds(timeoutSeconds))
                 .header("Content-Type", "application/json");
         String token = ToiConfig.get().effectiveKagrenacToken();
@@ -756,7 +751,7 @@ public final class KagrenacBackend implements AiBackend {
     private CompletableFuture<JsonObject> post(String endpoint, JsonObject body) {
         HttpRequest.Builder rb;
         try {
-            rb = request(endpoint, Math.max(5, ToiConfig.get().aiTimeoutSeconds)).POST(HttpRequest.BodyPublishers.ofString(body.toString()));
+            rb = request(endpoint, Math.max(5, ToiConfig.get().aiTimeoutSeconds)).POST(HttpRequest.BodyPublishers.ofString(dev.yucktheslime.tradeofimmersion.security.SensitiveData.outbound(body).toString()));
         } catch (RuntimeException e) {
             return CompletableFuture.failedFuture(e);
         }
@@ -771,7 +766,7 @@ public final class KagrenacBackend implements AiBackend {
                 String code = o.has("error") && o.get("error").isJsonObject() && o.getAsJsonObject("error").has("code")
                         ? o.getAsJsonObject("error").get("code").getAsString() : "";
                 if (resp.statusCode() == 409 && code.equals("stale")) throw new StaleTurnException("cancelled or replaced");
-                throw new IllegalStateException("Kagrenac " + endpoint + " HTTP " + resp.statusCode() + " " + code);
+                throw new IllegalStateException("Kagrenac " + endpoint + " HTTP " + resp.statusCode() + " " + (code.matches("[a-z_]{1,40}") ? code : ""));
             }
             return o;
         });

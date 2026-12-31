@@ -13,6 +13,11 @@ import java.util.List;
  * Parsed leniently from model output ({@code {"say":..,"actions":[{"action":..,...}],"learn":[{"item":..,"notes":..}]}}).
  */
 public record AiReply(String say, List<JsonObject> actions, List<Learn> learn, KagrenacTrace trace) {
+    public AiReply {
+        say = dev.yucktheslime.tradeofimmersion.security.SensitiveData.redact(say);
+        if (actions != null) actions = actions.stream().filter(a -> !dev.yucktheslime.tradeofimmersion.security.SensitiveData.contains(a.toString())).toList();
+        if (learn != null) learn = learn.stream().map(l -> new Learn(l.item(),dev.yucktheslime.tradeofimmersion.security.SensitiveData.redact(l.notes()))).toList();
+    }
     public record Learn(String item, String notes) {
     }
 

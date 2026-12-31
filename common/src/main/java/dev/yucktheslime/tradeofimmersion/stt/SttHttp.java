@@ -68,7 +68,7 @@ public final class SttHttp {
 
     /** One spoken line: collapse whitespace, drop whisper's "[BLANK_AUDIO]"-style tags; null when nothing is left. */
     public static String clean(String s) {
-        if (s == null) return null;
+        if (s == null || dev.yucktheslime.tradeofimmersion.security.SensitiveData.contains(s)) return null;
         String t = s.replaceAll("\\[[A-Z_ ]{3,30}]|\\([a-z ]{3,30}\\)", " ").replaceAll("\\s+", " ").trim();
         if (t.length() > MAX_TEXT) t = t.substring(0, MAX_TEXT);
         return t.chars().anyMatch(Character::isLetterOrDigit) ? t : null;
@@ -83,11 +83,11 @@ public final class SttHttp {
         byte[] body = multipart(fields, "file", "speech.wav", wav, boundary);
         HttpRequest.Builder rb;
         try {
-            rb = HttpRequest.newBuilder(URI.create(url.trim())).timeout(Duration.ofSeconds(Math.max(5, timeoutSeconds)))
+            rb = HttpRequest.newBuilder(dev.yucktheslime.tradeofimmersion.security.SafeTransport.checked(url)).timeout(Duration.ofSeconds(Math.max(5, timeoutSeconds)))
                     .header("Content-Type", "multipart/form-data; boundary=" + boundary[0])
                     .POST(HttpRequest.BodyPublishers.ofByteArray(body));
         } catch (RuntimeException e) {
-            return CompletableFuture.failedFuture(new IllegalArgumentException("bad STT URL: " + url));
+            return CompletableFuture.failedFuture(new IllegalArgumentException("STT URL rejected; use HTTPS or a trusted local endpoint"));
         }
         if (apiKey != null && !apiKey.isBlank()) rb.header("Authorization", "Bearer " + apiKey.trim());
         return HTTP.sendAsync(rb.build(), HttpResponse.BodyHandlers.ofString()).thenApply(resp -> {

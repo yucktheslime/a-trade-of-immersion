@@ -119,7 +119,7 @@ public final class ConversationMemoryStore {
         synchronized (log) {
             log.villagerUuid = villager.toString();
             log.villagerName = villagerName;
-            log.entries.add(new Entry(System.currentTimeMillis(), gameTime, speaker, companionName, text));
+            log.entries.add(new Entry(System.currentTimeMillis(), gameTime, speaker, companionName, dev.yucktheslime.tradeofimmersion.security.SensitiveData.redact(text)));
             int max = Math.max(10, ToiConfig.get().maxLogEntries);
             if (speaker == Speaker.OVERHEARD) {
                 // overheard lines never crowd out the villager's own conversations

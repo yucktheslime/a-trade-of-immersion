@@ -159,6 +159,11 @@ public final class SttRelay {
                 reply(pl, clip, false, "Speech to text failed: " + m + ". Type instead.");
                 return;
             }
+            if (dev.yucktheslime.tradeofimmersion.security.SensitiveData.contains(text)) {
+                lastStatus = "sensitive transcript withheld";
+                reply(pl, clip, false, "Sensitive information detected. Transcript withheld from NPC dialogue.");
+                return;
+            }
             lastStatus = "heard " + text.length() + " characters from " + pl.getGameProfile().getName() + " in " + (System.currentTimeMillis() - started) + " ms";
             reply(pl, clip, true, text);
         }));

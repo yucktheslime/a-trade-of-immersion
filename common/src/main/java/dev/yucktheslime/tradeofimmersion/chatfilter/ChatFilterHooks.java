@@ -74,6 +74,10 @@ public final class ChatFilterHooks {
         ToiConfig cfg = ToiConfig.get();
         if (!cfg.enabled || player == null) return;
         String text = raw == null ? "" : raw.trim();
+        if (dev.yucktheslime.tradeofimmersion.security.SensitiveData.contains(text)) {
+            DialogueNet.info(player,"Sensitive information detected. TOI ignored that line; ordinary Minecraft chat may already have displayed it.");
+            return;
+        }
         if (!ChatFilter.isDialogue(text)) return;
 
         List<ChatCandidate> nearby = collect(player, cfg);
@@ -124,6 +128,10 @@ public final class ChatFilterHooks {
      */
     public static boolean handleDialogueTalk(ServerPlayer player, Entity target, String text) {
         ToiConfig cfg = ToiConfig.get();
+        if (dev.yucktheslime.tradeofimmersion.security.SensitiveData.contains(text)) {
+            DialogueNet.info(player,"Sensitive information detected. TOI did not process this line.");
+            return false;
+        }
         ChatCandidate cand = candidateOf(player, target, cfg);
         if (cand == null) {
             DialogueNet.info(player, (target == null ? "Nobody" : target.getName().getString()) + " can't talk.");

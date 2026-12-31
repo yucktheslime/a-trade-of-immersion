@@ -43,6 +43,7 @@ import java.util.function.Function;
  */
 public final class VoiceCommand {
     private static final SuggestionProvider<CommandSourceStack> SPEAKERS = (ctx, b) -> {
+        if (!ctx.getSource().hasPermission(2) && !ToiConfig.get().voiceLibraryForEveryone) return b.buildFuture();
         if (VoiceProfiles.knownSpeakers.isEmpty()) VoiceProfiles.list(); // fills the cache for the next keypress
         return SharedSuggestionProvider.suggest(VoiceProfiles.knownSpeakers, b);
     };
@@ -53,8 +54,8 @@ public final class VoiceCommand {
 
     public static LiteralArgumentBuilder<CommandSourceStack> build() {
         LiteralArgumentBuilder<CommandSourceStack> voice = Commands.literal("voice");
-        voice.then(Commands.literal("list").executes(VoiceCommand::list));
-        voice.then(withTarget(Commands.literal("show"), (c, t) -> run(c, VoiceProfiles.get(t.key), o -> VoiceProfiles.describe(o.getAsJsonObject("npc")))));
+        voice.then(Commands.literal("list").requires(s -> s.hasPermission(2)).executes(VoiceCommand::list));
+        voice.then(withTarget(Commands.literal("show"), (c, t) -> allowed(c,t) ? run(c, VoiceProfiles.get(t.key), o -> VoiceProfiles.describe(o.getAsJsonObject("npc"))) : 0));
         voice.then(Commands.literal("set").then(withTarget(Commands.argument("speaker", StringArgumentType.word()).suggests(SPEAKERS), (c, t) -> {
             if (!allowed(c, t)) return 0;
             return run(c, VoiceProfiles.set(t.key, t.name, StringArgumentType.getString(c, "speaker"), null, null),
@@ -101,7 +102,7 @@ public final class VoiceCommand {
 
     private static final SuggestionProvider<CommandSourceStack> NAMES = (ctx, b) -> {
         List<String> names = new ArrayList<>();
-        for (CompanionEntity c : Companions.all(ctx.getSource().getServer())) names.add(c.name());
+        for (CompanionEntity c : Companions.all(ctx.getSource().getServer())) if(ctx.getSource().hasPermission(2) || ctx.getSource().getEntity() instanceof ServerPlayer p && c.isOwner(p)) names.add(c.name());
         if (ctx.getSource().getEntity() instanceof ServerPlayer p) {
             for (VillagerEntityMCA v : p.level().getEntitiesOfClass(VillagerEntityMCA.class, p.getBoundingBox().inflate(32))) names.add(v.getName().getString());
         }
@@ -173,11 +174,11 @@ public final class VoiceCommand {
                 src.sendFailure(Component.literal("Voice: " + (t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName())));
             } else if (!VoiceProfiles.ok(o)) {
                 String msg = VoiceProfiles.error(o);
-                if (o.has("speakers")) msg += " Speakers: " + String.join(", ", VoiceProfiles.strings(o.getAsJsonArray("speakers")));
-                src.sendFailure(Component.literal("Voice: " + msg));
+                if (o.has("speakers") && (src.hasPermission(2) || ToiConfig.get().voiceLibraryForEveryone)) msg += " Speakers: " + String.join(", ", VoiceProfiles.strings(o.getAsJsonArray("speakers")));
+                src.sendFailure(Component.literal("Voice: " + dev.yucktheslime.tradeofimmersion.security.SensitiveData.redact(msg)));
             } else {
                 String text = ok.apply(o);
-                src.sendSuccess(() -> Component.literal(text), false);
+                src.sendSuccess(() -> Component.literal(dev.yucktheslime.tradeofimmersion.security.SensitiveData.redact(text)), false);
             }
         }));
         return 1;

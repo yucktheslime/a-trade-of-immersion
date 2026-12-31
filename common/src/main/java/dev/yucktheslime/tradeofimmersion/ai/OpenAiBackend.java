@@ -24,7 +24,7 @@ public final class OpenAiBackend implements AiBackend {
     @Override
     public String name() {
         ToiConfig cfg = ToiConfig.get();
-        return "openai(" + cfg.effectiveBaseUrl() + ", " + cfg.effectiveModel() + ")";
+        return "openai(" + dev.yucktheslime.tradeofimmersion.security.SafeTransport.origin(cfg.effectiveBaseUrl()) + ", " + dev.yucktheslime.tradeofimmersion.security.SensitiveData.redact(cfg.effectiveModel()) + ")";
     }
 
     @Override
@@ -73,17 +73,16 @@ public final class OpenAiBackend implements AiBackend {
             body.add("response_format", fmt);
         }
         String base = cfg.effectiveBaseUrl().replaceAll("/+$", "");
-        HttpRequest.Builder rb = HttpRequest.newBuilder(URI.create(base + "/chat/completions"))
+        HttpRequest.Builder rb = HttpRequest.newBuilder(dev.yucktheslime.tradeofimmersion.security.SafeTransport.checked(base + "/chat/completions"))
                 .timeout(Duration.ofSeconds(Math.max(5, cfg.aiTimeoutSeconds)))
                 .header("Content-Type", "application/json")
                 .header("X-Title", "A Trade of Immersion")
-                .POST(HttpRequest.BodyPublishers.ofString(body.toString()));
+                .POST(HttpRequest.BodyPublishers.ofString(dev.yucktheslime.tradeofimmersion.security.SensitiveData.outbound(body).toString()));
         String key = cfg.effectiveApiKey();
         if (!key.isBlank()) rb.header("Authorization", "Bearer " + key);
         return http.sendAsync(rb.build(), HttpResponse.BodyHandlers.ofString()).thenApply(resp -> {
             if (resp.statusCode() / 100 != 2) {
-                String b = resp.body() == null ? "" : resp.body();
-                throw new IllegalStateException("HTTP " + resp.statusCode() + ": " + (b.length() > 200 ? b.substring(0, 200) : b));
+                throw new IllegalStateException("AI provider HTTP " + resp.statusCode());
             }
             JsonObject o = JsonParser.parseString(resp.body()).getAsJsonObject();
             return o.getAsJsonArray("choices").get(0).getAsJsonObject().getAsJsonObject("message").get("content").getAsString();

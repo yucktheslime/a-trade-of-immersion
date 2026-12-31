@@ -163,19 +163,24 @@ public final class CompanionMenu {
     private static void sendVoices(ServerPlayer p, CompanionEntity c, String note) {
         MinecraftServer srv = p.server;
         String npcId = VoiceProfiles.npcId(c);
-        VoiceProfiles.list().thenCombine(VoiceProfiles.get(npcId).exceptionally(t -> new JsonObject()), (list, one) -> {
+        boolean mayList = p.hasPermissions(2) || dev.yucktheslime.tradeofimmersion.config.ToiConfig.get().voiceLibraryForEveryone;
+        var listed = mayList ? VoiceProfiles.list() : java.util.concurrent.CompletableFuture.completedFuture(new JsonObject());
+        listed.thenCombine(VoiceProfiles.get(npcId).exceptionally(t -> new JsonObject()), (list, one) -> {
             JsonObject npc = one.has("npc") ? one.getAsJsonObject("npc") : new JsonObject();
             List<String> speakers = list.has("speakers") ? VoiceProfiles.strings(list.getAsJsonArray("speakers")) : List.of();
             String msg = note;
-            if (msg.isEmpty() && !VoiceProfiles.ok(list)) msg = VoiceProfiles.error(list);
-            if (msg.isEmpty() && speakers.isEmpty()) msg = "PocketTTS did not answer: start it in the DwemerDistro launcher, and turn voice on (voiceEnabled).";
+            if (mayList && msg.isEmpty() && !VoiceProfiles.ok(list)) msg = VoiceProfiles.error(list);
+            if (!mayList && msg.isEmpty()) msg = "Voice library restricted to operators; auto and pitch remain available.";
+            if (mayList && msg.isEmpty() && speakers.isEmpty()) msg = "PocketTTS did not answer: start it in the DwemerDistro launcher, and turn voice on (voiceEnabled).";
             float pitch = 1f;
             try {
                 if (!VoiceProfiles.str(npc, "pitch").isEmpty()) pitch = Float.parseFloat(VoiceProfiles.str(npc, "pitch"));
             } catch (NumberFormatException ignored) {
             }
             return new Voices(c.getId(), VoiceProfiles.str(npc, "voice"), VoiceProfiles.str(npc, "source"), pitch, speakers, msg);
-        }).whenComplete((v, err) -> srv.execute(() -> NetworkManager.sendToPlayer(p, v != null ? v
-                : new Voices(c.getId(), "", "", 1f, List.of(), "Voice: " + (err.getCause() != null ? err.getCause() : err).getMessage()))));
+        }).whenComplete((v, err) -> srv.execute(() -> {
+            if (p.isRemoved() || !p.isAlive() || p.level()!=c.level() || (!p.hasPermissions(2) && !c.isOwner(p))) return;
+            NetworkManager.sendToPlayer(p, v != null ? v : new Voices(c.getId(), "", "", 1f, List.of(), "Voice service unavailable."));
+        }));
     }
 }

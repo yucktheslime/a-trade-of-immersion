@@ -129,6 +129,10 @@ public final class DialogueNet {
     /** A line from the dialogue box (typed or transcribed) to an NPC. Server thread. */
     public static void talk(ServerPlayer p, int entityId, String raw, boolean spoken) {
         ToiConfig cfg = ToiConfig.get();
+        if (dev.yucktheslime.tradeofimmersion.security.SensitiveData.contains(raw)) {
+            info(p,"Sensitive information detected. This line was not sent to NPCs or AI.");
+            return;
+        }
         String text = raw == null ? "" : raw.replaceAll("\\s+", " ").trim();
         if (text.length() > MAX_TALK) text = text.substring(0, MAX_TALK);
         if (text.isEmpty() || !cfg.enabled) return;

@@ -30,7 +30,8 @@ public final class QuietLog {
             s[1] = 0;
         }
         String msg = suppressed > 0 ? message + " (" + suppressed + " similar message(s) suppressed in the last minute)" : message;
-        TradeOfImmersion.LOGGER.warn(msg, args);
+        Object[] safe = java.util.Arrays.stream(args).map(a -> a instanceof Throwable t ? t.getClass().getSimpleName() : a instanceof String s ? dev.yucktheslime.tradeofimmersion.security.SensitiveData.redact(s) : a).toArray();
+        TradeOfImmersion.LOGGER.warn(msg, safe);
     }
 
     /** The problem went away: the next occurrence is logged right away again. */

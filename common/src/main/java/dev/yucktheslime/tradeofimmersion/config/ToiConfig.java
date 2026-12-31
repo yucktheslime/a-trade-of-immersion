@@ -22,6 +22,8 @@ public final class ToiConfig {
 
     /** Master switch. */
     public boolean enabled = true;
+    /** Cancel ordinary Minecraft chat containing recognized sensitive information. TOI always blocks such data from NPC input. */
+    public boolean blockSensitivePublicChat = true;
 
     // ---- AI backend ----
     /**
@@ -173,6 +175,8 @@ public final class ToiConfig {
     public boolean chatOpFeedback = false;
     /** Let non-op players run /npc ai status (backend, errors, queue). Off: ops only. */
     public boolean statusForEveryone = false;
+    /** Voice sample filenames and other NPC voice profiles are operator-only unless explicitly enabled. */
+    public boolean voiceLibraryForEveryone = false;
 
     // ---- NPC dialogue box (client side, 0.3.8) ----
     /**
@@ -462,7 +466,7 @@ public final class ToiConfig {
             try (Reader r = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
                 loaded = GSON.fromJson(r, ToiConfig.class);
             } catch (Exception e) {
-                TradeOfImmersion.LOGGER.error("Failed to read {}, using defaults", path, e);
+                TradeOfImmersion.LOGGER.error("Failed to read {}, using defaults ({})", path, e.getClass().getSimpleName());
             }
         }
         instance = loaded != null ? loaded : new ToiConfig();
@@ -482,10 +486,7 @@ public final class ToiConfig {
             TradeOfImmersion.LOGGER.info("Found the DwemerDistro launcher pairing ({}); using aiBackend kagrenac", LauncherPairing.FILE);
         }
         try {
-            Files.createDirectories(path.getParent());
-            try (Writer w = Files.newBufferedWriter(path, StandardCharsets.UTF_8)) {
-                GSON.toJson(instance, w);
-            }
+            dev.yucktheslime.tradeofimmersion.security.PrivateConfigFile.write(path, GSON.toJson(instance));
         } catch (IOException e) {
             TradeOfImmersion.LOGGER.warn("Could not write config {}", path, e);
         }
@@ -493,8 +494,8 @@ public final class ToiConfig {
 
     /** Writes the current settings back to the file (used by /npc ai preset). */
     public static void save() {
-        try (Writer w = Files.newBufferedWriter(path(), StandardCharsets.UTF_8)) {
-            GSON.toJson(instance, w);
+        try {
+            dev.yucktheslime.tradeofimmersion.security.PrivateConfigFile.write(path(), GSON.toJson(instance));
         } catch (IOException e) {
             TradeOfImmersion.LOGGER.warn("Could not write config {}", path(), e);
         }

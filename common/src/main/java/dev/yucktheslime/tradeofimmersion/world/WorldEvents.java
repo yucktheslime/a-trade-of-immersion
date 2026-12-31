@@ -39,6 +39,12 @@ public final class WorldEvents {
         ChatEvent.RECEIVED.register((player, component) -> {
             if (player != null) {
                 String s = component.getString();
+                if (ToiConfig.get().enabled && ToiConfig.get().blockSensitivePublicChat
+                        && dev.yucktheslime.tradeofimmersion.security.SensitiveData.contains(s)) {
+                    player.server.execute(() -> dev.yucktheslime.tradeofimmersion.dialogue.DialogueNet.info(player,
+                            "Sensitive information detected. TOI blocked this chat message; do not share real secrets in game."));
+                    return EventResult.interruptFalse();
+                }
                 player.server.execute(() -> onChat(player, s));
             }
             return EventResult.pass();

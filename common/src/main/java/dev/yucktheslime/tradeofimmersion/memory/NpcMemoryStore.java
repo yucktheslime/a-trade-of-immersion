@@ -127,7 +127,7 @@ public final class NpcMemoryStore {
     public void event(UUID npc, String type, String text) {
         Memory m = memory(npc);
         synchronized (m) {
-            m.events.add(new Line(System.currentTimeMillis(), type, text));
+            m.events.add(new Line(System.currentTimeMillis(), type, dev.yucktheslime.tradeofimmersion.security.SensitiveData.redact(text)));
             int max = Math.max(20, ToiConfig.get().maxMemoryEvents);
             while (m.events.size() > max) m.events.remove(0);
         }
@@ -137,7 +137,7 @@ public final class NpcMemoryStore {
     public void chat(UUID npc, String speaker, String text) {
         Memory m = memory(npc);
         synchronized (m) {
-            m.chat.add(new Line(System.currentTimeMillis(), speaker, text));
+            m.chat.add(new Line(System.currentTimeMillis(), dev.yucktheslime.tradeofimmersion.security.SensitiveData.redact(speaker), dev.yucktheslime.tradeofimmersion.security.SensitiveData.redact(text)));
             while (m.chat.size() > 100) m.chat.remove(0);
         }
         dirty.add(npc);

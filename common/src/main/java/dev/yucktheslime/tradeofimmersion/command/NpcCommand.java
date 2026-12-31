@@ -39,6 +39,7 @@ public final class NpcCommand {
     private static final SuggestionProvider<CommandSourceStack> NAMES = (ctx, b) -> {
         List<String> names = new ArrayList<>();
         for (CompanionEntity c : Companions.all(ctx.getSource().getServer())) {
+            if (!ctx.getSource().hasPermission(2) && !(ctx.getSource().getEntity() instanceof ServerPlayer p && c.isOwner(p))) continue;
             String n = c.name();
             names.add(n.matches("[A-Za-z0-9_.+-]+") ? n : "\"" + n.replace("\"", "") + "\"");
         }
@@ -61,7 +62,7 @@ public final class NpcCommand {
                                         .executes(c -> spawn(c, StringArgumentType.getString(c, "name"), StringArgumentType.getString(c, "gender"),
                                                 StringArgumentType.getString(c, "skin")))))));
         root.then(Commands.literal("list").executes(NpcCommand::list));
-        root.then(Commands.literal("stt").executes(c -> {
+        root.then(Commands.literal("stt").requires(s -> s.hasPermission(2)).executes(c -> {
             c.getSource().sendSuccess(() -> Component.literal("Speech to text: " + dev.yucktheslime.tradeofimmersion.stt.SttRelay.status()), false);
             return 1;
         }));
@@ -242,7 +243,7 @@ public final class NpcCommand {
     }
 
     private static int list(CommandContext<CommandSourceStack> c) {
-        var all = Companions.all(c.getSource().getServer());
+        var all = Companions.all(c.getSource().getServer()).stream().filter(n -> c.getSource().hasPermission(2) || c.getSource().getEntity() instanceof ServerPlayer p && n.isOwner(p)).toList();
         String s = all.isEmpty() ? "No companions loaded." : all.stream().map(n -> n.name() + " (" + n.getOwnerName() + ", " + n.getMode()
                 + ", " + Math.round(n.getHealth()) + " hp" + (n.isPassenger() ? ", riding " + n.getVehicle().getName().getString() : "")
                 + (n.getTask() != null ? ", " + n.getTask().describe() : "") + ") at " + n.blockPosition().toShortString()).collect(Collectors.joining("\n"));
@@ -251,6 +252,10 @@ public final class NpcCommand {
     }
 
     private static int aiStatus(CommandContext<CommandSourceStack> c) {
+        if (!c.getSource().hasPermission(2)) {
+            c.getSource().sendSuccess(() -> Component.literal("NPC AI is " + (ToiConfig.get().enabled ? "enabled" : "disabled") + "."), false);
+            return 1;
+        }
         c.getSource().sendSuccess(() -> Component.literal(CompanionBrain.status()), false);
         if (CompanionBrain.backend() instanceof KagrenacBackend k) {
             var srv = c.getSource().getServer();

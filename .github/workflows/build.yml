@@ -12,6 +12,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Server sensitive-data and transport tests
+        run: php kagrenac-server/tests/sensitive_test.php
+
       - name: Server voice tests (PocketTTS stub)
         run: php kagrenac-server/tests/tts_test.php
 
