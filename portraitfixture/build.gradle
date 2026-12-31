@@ -1,0 +1,10 @@
+// Test-only project. Never included in a production artifact or release branch.
+base { archivesName = "toi-native-portrait-fixture" }
+architectury { platformSetupLoomIde(); neoForge() }
+dependencies {
+    neoForge "net.neoforged:neoforge:${rootProject.neoforge_version}"
+    modImplementation "maven.modrinth:minecraft-comes-alive-reborn:${rootProject.mca_neoforge_version}"
+    // Compile contract only; exact TOI 0.6.7 production JAR is installed into
+    // the isolated runtime, and this fixture never shadows those classes.
+    compileOnly(project(path: ':common', configuration: 'namedElements')) { transitive = false }
+}
