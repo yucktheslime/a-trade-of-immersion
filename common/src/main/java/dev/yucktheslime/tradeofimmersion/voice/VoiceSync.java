@@ -67,18 +67,28 @@ public final class VoiceSync {
      * Sent as soon as the server decides it will voice a line, so the client can skip MCA's TTS before
      * the WAV chunks arrive. Must go out before MCA's {@code VillagerMessage}.
      */
-    public record VoiceImminentPayload(int entityId, UUID speaker) implements CustomPacketPayload {
+    public record VoiceImminentPayload(int entityId, UUID speaker, int clipId, String key) implements CustomPacketPayload {
         public static final Type<VoiceImminentPayload> TYPE =
                 new Type<>(ResourceLocation.fromNamespaceAndPath(TradeOfImmersion.MOD_ID, "npc_voice_imminent"));
         public static final StreamCodec<RegistryFriendlyByteBuf, VoiceImminentPayload> CODEC = StreamCodec.of((buf, p) -> {
             buf.writeVarInt(p.entityId());
             buf.writeUUID(p.speaker());
-        }, buf -> new VoiceImminentPayload(buf.readVarInt(), buf.readUUID()));
+            buf.writeVarInt(p.clipId());
+            buf.writeUtf(p.key(), 4096);
+        }, buf -> new VoiceImminentPayload(buf.readVarInt(), buf.readUUID(), buf.readVarInt(), buf.readUtf(4096)));
 
         @Override
         public Type<? extends CustomPacketPayload> type() {
             return TYPE;
         }
+    }
+
+    public record VoiceFailedPayload(int clipId) implements CustomPacketPayload {
+        public static final Type<VoiceFailedPayload> TYPE =
+                new Type<>(ResourceLocation.fromNamespaceAndPath(TradeOfImmersion.MOD_ID, "npc_voice_failed"));
+        public static final StreamCodec<RegistryFriendlyByteBuf, VoiceFailedPayload> CODEC =
+                StreamCodec.of((buf, p) -> buf.writeVarInt(p.clipId()), buf -> new VoiceFailedPayload(buf.readVarInt()));
+        @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
     private VoiceSync() {
@@ -90,7 +100,10 @@ public final class VoiceSync {
                     (payload, ctx) -> ctx.queue(() -> dev.yucktheslime.tradeofimmersion.client.voice.VoiceClient.onChunk(payload)));
             NetworkManager.registerReceiver(NetworkManager.s2c(), VoiceImminentPayload.TYPE, VoiceImminentPayload.CODEC,
                     (payload, ctx) -> ctx.queue(() -> dev.yucktheslime.tradeofimmersion.client.voice.VoiceClient.onImminent(payload)));
+            NetworkManager.registerReceiver(NetworkManager.s2c(), VoiceFailedPayload.TYPE, VoiceFailedPayload.CODEC,
+                    (payload, ctx) -> ctx.queue(() -> dev.yucktheslime.tradeofimmersion.client.voice.VoiceClient.onFailed(payload)));
         } else {
+            NetworkManager.registerS2CPayloadType(VoiceFailedPayload.TYPE, VoiceFailedPayload.CODEC);
             NetworkManager.registerS2CPayloadType(VoiceChunkPayload.TYPE, VoiceChunkPayload.CODEC);
             NetworkManager.registerS2CPayloadType(VoiceImminentPayload.TYPE, VoiceImminentPayload.CODEC);
         }
@@ -102,6 +115,10 @@ public final class VoiceSync {
 
     /** {@code speaker} said {@code text}: voice it for nearby players if voice is on. Server thread; never blocks. */
     public static void spoke(Entity speaker, String npcId, String text, String parentRequestId, String voiceHint) {
+        spoke(speaker, npcId, text, parentRequestId, voiceHint, VoiceLineKey.literal(text));
+    }
+
+    public static void spoke(Entity speaker, String npcId, String text, String parentRequestId, String voiceHint, String key) {
         ToiConfig cfg = ToiConfig.get();
         if (!cfg.voiceEnabled || text == null || text.isBlank() || !(speaker.level() instanceof ServerLevel level)) return;
         boolean villager = npcId != null && npcId.startsWith("v-");
@@ -118,10 +135,13 @@ public final class VoiceSync {
         if (line.length() > 1000) line = line.substring(0, 1000);
         if (duplicate(speaker.getId(), line)) return;
         // Tell clients first, so MCA's VillagerMessage (sent after this returns) does not start MCA's TTS.
-        NetworkManager.sendToPlayers(near, new VoiceImminentPayload(speaker.getId(), speaker.getUUID()));
+        int clip = CLIP_IDS.incrementAndGet();
+        if (key == null || key.length() > 4096) return;
+        NetworkManager.sendToPlayers(near, new VoiceImminentPayload(speaker.getId(), speaker.getUUID(), clip, key));
         PENDING.incrementAndGet();
         MinecraftServer srv = level.getServer();
         int entityId = speaker.getId();
+        UUID speakerUuid = speaker.getUUID();
         long started = System.currentTimeMillis();
         String npcName = speaker.getName().getString();
         k.speak(line, npcId, npcName, parentRequestId, voiceHint).whenComplete((speech, err) -> {
@@ -130,9 +150,10 @@ public final class VoiceSync {
                 Throwable c = err.getCause() != null ? err.getCause() : err;
                 lastStatus = "voice failed: " + (c.getMessage() != null ? c.getMessage() : c.getClass().getSimpleName());
                 QuietLog.warn("npc-voice", "NPC voice failed: {}", c.toString());
+                srv.execute(() -> failed(level, near, clip));
                 return;
             }
-            srv.execute(() -> send(level, entityId, villager, speech.wav(), speech.pitch(), System.currentTimeMillis() - started));
+            srv.execute(() -> send(level, near, entityId, speakerUuid, clip, villager, speech.wav(), speech.pitch(), System.currentTimeMillis() - started));
         });
     }
 
@@ -153,12 +174,19 @@ public final class VoiceSync {
         return level.players().stream().filter(pl -> pl.distanceToSqr(speaker) < r * r).toList();
     }
 
-    private static void send(ServerLevel level, int entityId, boolean villager, byte[] wav, float pitch, long fetchMs) {
+    private static void failed(ServerLevel level, List<ServerPlayer> original, int clip) {
+        var recipients = original.stream().filter(p -> p.level() == level && !p.isRemoved()).toList();
+        if (!recipients.isEmpty()) NetworkManager.sendToPlayers(recipients, new VoiceFailedPayload(clip));
+    }
+
+    private static void send(ServerLevel level, List<ServerPlayer> original, int entityId, UUID uuid, int clip, boolean villager, byte[] wav, float pitch, long fetchMs) {
         Entity e = level.getEntity(entityId);
-        if (e == null || wav == null || wav.length > MAX_BYTES) return;
-        List<ServerPlayer> near = nearby(level, e);
-        if (near.isEmpty()) return;
-        int clip = CLIP_IDS.incrementAndGet();
+        if (e == null || !uuid.equals(e.getUUID()) || wav == null || wav.length == 0 || wav.length > MAX_BYTES || fetchMs >= 15_000) {
+            failed(level, original, clip);
+            return;
+        }
+        List<ServerPlayer> near = nearby(level, e).stream().filter(original::contains).toList();
+        if (near.isEmpty()) { failed(level, original, clip); return; }
         int total = (wav.length + CHUNK - 1) / CHUNK;
         for (int i = 0; i < total; i++) {
             byte[] part = Arrays.copyOfRange(wav, i * CHUNK, Math.min(wav.length, (i + 1) * CHUNK));

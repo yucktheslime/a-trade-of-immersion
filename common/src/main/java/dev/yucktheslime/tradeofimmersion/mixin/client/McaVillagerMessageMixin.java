@@ -22,9 +22,7 @@ public abstract class McaVillagerMessageMixin {
     private void tradeofimmersion$toDialogueBox(VillagerMessage message, CallbackInfo ci) {
         try {
             if (DialogueClient.onMcaVillagerLine(message.prefix(), message.message(), message.uuid())) {
-                if (!dev.yucktheslime.tradeofimmersion.client.voice.VoiceClient.shouldSuppressMcaTts(message.uuid())) {
-                    SpeechManager.INSTANCE.onChatMessage(message.message(), message.uuid());
-                }
+                SpeechManager.INSTANCE.onChatMessage(message.message(), message.uuid());
                 ci.cancel();
             }
         } catch (RuntimeException | LinkageError e) {
