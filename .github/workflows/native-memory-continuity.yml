@@ -1,0 +1,51 @@
+name: Native MCA memory continuity
+on:
+  push:
+    branches: [rodwave/toi-continuity-fixture]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  continuity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Fetch exact delivered 0.6.6 artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/toi-native/mods" "$RUNNER_TEMP/toi-native/config"
+          gh run download 52895693684 --repo "$GITHUB_REPOSITORY" -n a-trade-of-immersion-neoforge-1.21.1 -D "$RUNNER_TEMP/toi-native/mods"
+          cd "$RUNNER_TEMP/toi-native"
+          echo '44899cb10a65b0c87421700d4de18dacd1da21edafccafb1365ca6b46b9e15b9  mods/a-trade-of-immersion-neoforge-0.6.6.jar' | sha256sum -c -
+      - name: Prepare isolated native server
+        run: |
+          cd "$RUNNER_TEMP/toi-native"
+          curl --retry 3 -fsSL 'https://maven.neoforged.net/releases/net/neoforged/neoforge/21.1.267/neoforge-21.1.267-installer.jar' -o neoforge-installer.jar
+          echo '25bbe66e82205abeccdfd23bdac61e6a8e9ff1333885f3c9f31d392a5ec97e60  neoforge-installer.jar' | sha256sum -c -
+          java -jar neoforge-installer.jar --installServer 2>&1 | tee installer-console.log
+          test -f run.sh
+          curl --retry 3 -fsSL 'https://api.modrinth.com/maven/maven/modrinth/minecraft-comes-alive-reborn/S2Ln2tIn/minecraft-comes-alive-reborn-S2Ln2tIn.jar' -o mods/mca.jar
+          echo 'de4763d34a41cb84ffa392b87cdb23191beddda2323b56552a1a2fcd7c436fc3  mods/mca.jar' | sha256sum -c -
+          printf 'eula=true\n' > eula.txt
+          printf '%s\n' 'level-name=smoke-world' 'level-type=minecraft:flat' 'generate-structures=false' 'difficulty=peaceful' 'server-ip=127.0.0.1' 'view-distance=3' 'simulation-distance=3' 'enable-rcon=false' 'online-mode=true' 'max-players=1' > server.properties
+          printf '%s\n' '-Xms1G' '-Xmx3G' > user_jvm_args.txt
+          printf '%s\n' '{"enabled":true,"aiBackend":"mock","aiBaseUrl":"http://127.0.0.1:1/v1","aiApiKey":"","voiceEnabled":false,"aiProximityRange":0,"aiMaxActiveNpcs":0,"villagerLocalAwareness":true,"villagerAmbientInitiative":true}' > config/tradeofimmersion.json
+      - name: Actual attacks and restart continuity assertions
+        run: python3 scripts/native_memory_continuity.py "$RUNNER_TEMP/toi-native"
+      - name: Upload disposable fixture logs and memory
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-mca-memory-continuity-logs
+          path: |
+            ${{ runner.temp }}/toi-native/*log
+            ${{ runner.temp }}/toi-native/logs/**
+            ${{ runner.temp }}/toi-native/crash-reports/**
+            ${{ runner.temp }}/toi-native/smoke-world/data/tradeofimmersion/npcs/*.json
+          if-no-files-found: warn
