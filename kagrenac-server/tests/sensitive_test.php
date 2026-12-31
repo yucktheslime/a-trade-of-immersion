@@ -14,5 +14,6 @@ if (!toi_dashboard_allowed('127.0.0.1', false)) throw new RuntimeException('loca
 if (toi_dashboard_allowed('203.0.113.10', false) || toi_dashboard_allowed('127.0.0.1', true)) throw new RuntimeException('untrusted dashboard allowed');
 if (!toi_dashboard_allowed('127.0.0.1', true, ['dashboard_allow_proxied'=>true])) throw new RuntimeException('trusted proxy denied');
 if (toi_dashboard_allowed('203.0.113.10', true, ['dashboard_allow_proxied'=>true])) throw new RuntimeException('spoofable proxy allowed');
+if (str_contains(toi_redact('card number: 4111 1111 1111 1111'),'1111') || str_contains(toi_redact('passphrase is red green blue'),'green')) throw new RuntimeException('partial sensitive field survived');
 if (toi_secure_service_url('https://example.test/v1?token=demo')) throw new RuntimeException('credential URL allowed');
 echo "PASS sensitive text, endpoint and dashboard protections\n";

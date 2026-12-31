@@ -19,7 +19,7 @@ public abstract class McaSpeechManagerMixin {
     @Inject(method = "onChatMessage", at = @At("HEAD"), cancellable = true, remap = false)
     private void tradeofimmersion$skipIfToiVoices(Component message, UUID uuid, CallbackInfo ci) {
         try {
-            if (VoiceClient.shouldSuppressMcaTts(message, uuid)) ci.cancel();
+            if (message != null && dev.yucktheslime.tradeofimmersion.security.SensitiveData.contains(message.getString()) || VoiceClient.shouldSuppressMcaTts(message, uuid)) ci.cancel();
         } catch (RuntimeException | LinkageError ignored) {
         }
     }

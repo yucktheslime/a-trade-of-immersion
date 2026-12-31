@@ -30,7 +30,7 @@ public final class QuietLog {
             s[1] = 0;
         }
         String msg = suppressed > 0 ? message + " (" + suppressed + " similar message(s) suppressed in the last minute)" : message;
-        Object[] safe = java.util.Arrays.stream(args).map(a -> a instanceof Throwable t ? t.getClass().getSimpleName() : a instanceof String s ? dev.yucktheslime.tradeofimmersion.security.SensitiveData.redact(s) : a).toArray();
+        Object[] safe = java.util.Arrays.stream(args).map(a -> a instanceof Throwable t ? t.getClass().getSimpleName() : a instanceof String value ? dev.yucktheslime.tradeofimmersion.security.SensitiveData.redact(value) : a).toArray();
         TradeOfImmersion.LOGGER.warn(msg, safe);
     }
 

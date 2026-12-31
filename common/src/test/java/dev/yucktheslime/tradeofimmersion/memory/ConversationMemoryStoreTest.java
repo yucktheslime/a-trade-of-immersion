@@ -74,4 +74,17 @@ class ConversationMemoryStoreTest {
             ConversationMemoryStore.onAccess = id -> { };
         }
     }
+    @Test void sensitiveInputIsScrubbedAndPartnersStaySeparateAfterReload(@TempDir Path dir) throws Exception {
+        var store=ConversationMemoryStore.get();
+        try {
+            store.open(dir);
+            store.append(V,"Ada","Alice",ConversationMemoryStore.Speaker.COMPANION,"password is example-do-not-store",1);
+            store.append(V,"Ada","Alice",ConversationMemoryStore.Speaker.VILLAGER,"I remember the farm",2);
+            store.append(V,"Ada","Bob",ConversationMemoryStore.Speaker.COMPANION,"new topic",3);
+            store.unload(V);
+            assertFalse(java.nio.file.Files.readString(dir.resolve(V+".json")).contains("example-do-not-store"));
+            assertTrue(store.recentLines(V,"Alice",10).stream().anyMatch(x->x.contains("farm")));
+            assertFalse(store.recentLines(V,"Bob",10).stream().anyMatch(x->x.contains("farm")));
+        }finally{store.close();}
+    }
 }

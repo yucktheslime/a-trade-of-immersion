@@ -48,6 +48,6 @@ public record LauncherPairing(String serverUrl, String token) {
 
     @Override
     public String toString() {
-        return "LauncherPairing[" + serverUrl + "]";
+        return "LauncherPairing[" + dev.yucktheslime.tradeofimmersion.security.SafeTransport.origin(serverUrl) + "]";
     }
 }

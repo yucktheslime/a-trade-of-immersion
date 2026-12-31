@@ -120,6 +120,7 @@ public final class VoiceSync {
 
     public static void spoke(Entity speaker, String npcId, String text, String parentRequestId, String voiceHint, String key) {
         ToiConfig cfg = ToiConfig.get();
+        if (dev.yucktheslime.tradeofimmersion.security.SensitiveData.contains(text)) return;
         if (!cfg.voiceEnabled || text == null || text.isBlank() || !(speaker.level() instanceof ServerLevel level)) return;
         boolean villager = npcId != null && npcId.startsWith("v-");
         if (villager && !cfg.voiceVillagers) return;

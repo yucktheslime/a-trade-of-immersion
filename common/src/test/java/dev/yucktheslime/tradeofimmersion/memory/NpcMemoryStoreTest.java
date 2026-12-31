@@ -42,4 +42,16 @@ class NpcMemoryStoreTest {
             NpcMemoryStore.onAccess = id -> { };
         }
     }
+    @Test void sensitiveContentNeverReachesNewMemoryFiles(@TempDir Path dir) throws Exception {
+        NpcMemoryStore store = NpcMemoryStore.get();
+        try {
+            store.open(dir);
+            store.event(NPC,"heard","password: example-do-not-store");
+            store.chat(NPC,"Player","card number: 4111 1111 1111 1111");
+            store.unload(NPC);
+            String saved=java.nio.file.Files.readString(dir.resolve(NPC+".json"));
+            assertFalse(saved.contains("example-do-not-store")); assertFalse(saved.contains("1111"));
+            assertTrue(saved.contains("[REDACTED]"));
+        }finally{store.close();}
+    }
 }

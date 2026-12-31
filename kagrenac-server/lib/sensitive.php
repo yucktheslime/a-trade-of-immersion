@@ -1,6 +1,6 @@
 <?php
 // Best-effort deterministic privacy controls, not a general PII classifier.
-const TOI_SENSITIVE_MASK = '[sensitive information removed]';
+const TOI_SENSITIVE_MASK = '[REDACTED]';
 function toi_configured_secrets(array $config): void
 {
     $secrets = [];
@@ -20,19 +20,21 @@ function toi_redact(string $text): string
         '~-----BEGIN [A-Z0-9 ]{0,30}PRIVATE KEY-----.*?(?:-----END [A-Z0-9 ]{0,30}PRIVATE KEY-----|$)~is',
         '~\b(?:sk-(?:proj-|ant-)?[a-z0-9_-]{16,}|gh[pousr]_[a-z0-9]{20,}|github_pat_[a-z0-9_]{20,}|xox[baprs]-[a-z0-9-]{16,}|(?:AKIA|ASIA)[A-Z0-9]{16})\b~i',
         '~\bBearer\s+[a-z0-9._+/-]{12,}={0,2}~i',
-        '~\b(?:password|passwd|passphrase|api[ _-]?key|access[ _-]?token|refresh[ _-]?token|secret[ _-]?key|kagrenac[ _-]?token|authorization|ssn|social security number|account number|routing number|card number|pin)\s*(?:[:=]|\bis\b)\s*(?:"[^"\r\n]{1,256}"|\'[^\'\r\n]{1,256}\'|[^\s,;]{1,256})~i',
         '~\b[a-z0-9.!#$%&\'*+/=?^_`{|}-]{1,64}@[a-z0-9-]{1,63}(?:\.[a-z0-9-]{1,63}){1,5}\b~i',
         '~(?<!\d)\d{3}-\d{2}-\d{4}(?!\d)~',
-        '~(?<!\d)(?:\+1[ .-]?)?(?:\(\d{3}\)[ .-]?|\d{3}[ .-])\d{3}[ .-]\d{4}(?!\d)~'
+        '~(?<!\d)(?:\+1[ .-]?)?(?:\(\d{3}\)[ .-]?|\d{3}[ .-])\d{3}[ .-]\d{4}(?!\d)~',
+        '~\b(?:passphrase|seed phrase|recovery phrase)\s*(?:[:=]|\bis\b)\s*[^\r\n;]{1,512}~i',
+        '~\b(?:password|passwd|passphrase|api[ _-]?key|access[ _-]?token|refresh[ _-]?token|secret[ _-]?key|kagrenac[ _-]?token|authorization|ssn|social security number|account number|routing number|card number|pin)\s*(?:[:=]|\bis\b)\s*(?:"[^"\r\n]{1,256}"|\'[^\'\r\n]{1,256}\'|[^\s,;]{1,256})~i'
     ];
-    foreach ($patterns as $p) $text = preg_replace($p, TOI_SENSITIVE_MASK, $text) ?? TOI_SENSITIVE_MASK;
-    return preg_replace_callback('~(?<![\d-])(?:\d[ -]?){12,18}\d(?![\d-])~', function($m) {
+    $text = preg_replace_callback('~(?<![\d-])(?:\d[ -]?){12,18}\d(?![\d-])~', function($m) {
         $digits = str_replace([' ', '-'], '', $m[0]);
         if (strlen($digits)<13 || strlen($digits)>19 || count(array_unique(str_split($digits)))<2) return $m[0];
         $sum=0; $double=false;
         for($i=strlen($digits)-1;$i>=0;$i--){$n=(int)$digits[$i];if($double){$n*=2;if($n>9)$n-=9;}$sum+=$n;$double=!$double;}
         return $sum%10===0 ? TOI_SENSITIVE_MASK : $m[0];
     }, $text) ?? TOI_SENSITIVE_MASK;
+    foreach ($patterns as $p) $text = preg_replace($p, TOI_SENSITIVE_MASK, $text) ?? TOI_SENSITIVE_MASK;
+    return $text;
 }
 function toi_secure_service_url(string $url): bool
 {
