@@ -1,0 +1,37 @@
+modLoader = "javafml"
+loaderVersion = "[4,)"
+license = "LGPL-3.0-or-later"
+
+[[mods]]
+modId = "toiportraitfixture"
+version = "0.0.1"
+displayName = "TOI Native Portrait Fixture (TEST ONLY)"
+description = "Disposable synthetic-world test command. Do not distribute or install in a real game."
+
+[[dependencies.toiportraitfixture]]
+modId = "minecraft"
+type = "required"
+versionRange = "[1.21.1,1.22)"
+ordering = "NONE"
+side = "SERVER"
+
+[[dependencies.toiportraitfixture]]
+modId = "neoforge"
+type = "required"
+versionRange = "[21.1.267,21.2)"
+ordering = "NONE"
+side = "SERVER"
+
+[[dependencies.toiportraitfixture]]
+modId = "mca"
+type = "required"
+versionRange = "[7.7,7.8)"
+ordering = "AFTER"
+side = "SERVER"
+
+[[dependencies.toiportraitfixture]]
+modId = "tradeofimmersion"
+type = "required"
+versionRange = "[0.6.8]"
+ordering = "AFTER"
+side = "SERVER"

@@ -14,3 +14,6 @@ include "fabric"
 include "neoforge"
 
 include "bodyshapes"
+
+// Test-only fixture: not part of normal builds or production source trees.
+if (providers.gradleProperty("includePortraitFixture").isPresent()) include "portraitfixture"
