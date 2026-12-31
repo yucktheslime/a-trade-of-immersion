@@ -28,8 +28,8 @@ public final class FixtureMod {
     }
     private void commands(RegisterCommandsEvent e) {
         e.getDispatcher().register(Commands.literal("toi_integration_fixture").requires(s->s.hasPermission(4))
-            .then(Commands.literal("record").executes(c->run(c.getSource(),false)))
-            .then(Commands.literal("verify").executes(c->run(c.getSource(),true))));
+            .then(Commands.literal("record").executes(c->runChecked(c.getSource(),false)))
+            .then(Commands.literal("verify").executes(c->runChecked(c.getSource(),true))));
     }
     static void check(boolean ok,String label) { if(!ok) throw new IllegalStateException("FAIL NATIVE_PRODUCER "+label); }
     static LivingEntity entity(CommandSourceStack s,UUID id) {
@@ -42,6 +42,10 @@ public final class FixtureMod {
         check(ctx.containsKey("integration_memory"),"context key");
         check(ctx.get("integration_memory").contains("FixtureNamer")==expected,"witness actor context "+npc);
         check(snap.prompt().contains("FixtureGork")==expected,"witness actor prompt "+npc);
+    }
+    static int runChecked(CommandSourceStack s,boolean verify) {
+        try { return run(s,verify); }
+        catch (RuntimeException | LinkageError ex) { System.err.println("FAIL NATIVE_PRODUCER phase="+verify);ex.printStackTrace();throw ex; }
     }
     static int run(CommandSourceStack s,boolean verify) {
         var subject=(GoblinEntity)entity(s,SUBJECT);
