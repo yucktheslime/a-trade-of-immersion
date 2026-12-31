@@ -1,0 +1,14 @@
+version = '0.1.0'
+base { archivesName = "hearthwright-toi-fixture-neoforge" }
+architectury { platformSetupLoomIde(); neoForge() }
+repositories { mavenCentral() }
+dependencies {
+    neoForge "net.neoforged:neoforge:${rootProject.neoforge_version}"
+    compileOnly(project(path:':common', configuration:'namedElements')) { transitive=false }
+    modCompileOnly fileTree(System.getenv('TOI_HEARTHWRIGHT_DEPS')) { include '*.jar', 'nested/*.jar' }
+    compileOnly 'io.github.llamalad7:mixinextras-common:0.5.0'
+}
+processResources {
+    inputs.property 'version', project.version
+    filesMatching('META-INF/neoforge.mods.toml') { expand version: project.version }
+}

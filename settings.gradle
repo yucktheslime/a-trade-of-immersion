@@ -10,3 +10,5 @@ rootProject.name = "a-trade-of-immersion"
 include "common", "fabric", "neoforge", "bodyshapes"
 // Optional add-on needs specifically pinned, local Tensura compile dependencies.
 if (System.getenv("TOI_HEARTHWRIGHT_DEPS")) include "hearthwrightintegration"
+
+if (System.getenv('TOI_HEARTHWRIGHT_FIXTURE') == '1') include 'hearthwrightfixture'
