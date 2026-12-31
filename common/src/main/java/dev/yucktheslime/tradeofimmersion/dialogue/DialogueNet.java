@@ -33,7 +33,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * {@code McaVillagerMessageMixin} moves those into the box on the client, so the server needs nothing for them.
  */
 public final class DialogueNet {
-    public static final int KIND_COMPANION = 0, KIND_VILLAGER = 1, KIND_PLAYER = 2, KIND_INFO = 3;
+    public static final int KIND_COMPANION = 0, KIND_VILLAGER = 1, KIND_PLAYER = 2, KIND_INFO = 3, KIND_AMBIENT = 4;
     public static final int MAX_TALK = 256;
     private static final Set<UUID> BOX_PLAYERS = ConcurrentHashMap.newKeySet();
 
@@ -100,6 +100,7 @@ public final class DialogueNet {
         SttRelay.init();
         PlayerEvent.PLAYER_QUIT.register(p -> {
             BOX_PLAYERS.remove(p.getUUID());
+            dev.yucktheslime.tradeofimmersion.villager.VillageInitiative.forgetPlayer(p.getUUID());
             SttRelay.forget(p.getUUID());
         });
     }

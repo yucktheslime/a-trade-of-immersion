@@ -279,6 +279,8 @@ public final class ToiConfig {
     public double eventAwarenessRadius = 32.0;
     /** Give MCA villagers bounded local witnessed events and real surroundings in their conversation context. */
     public boolean villagerLocalAwareness = true;
+    /** Local text greetings and authentic witness reactions; no automatic model or TTS calls. */
+    public boolean villagerAmbientInitiative = true;
     /** Let companions react (with an AI turn) to important events: owner hurt/died, companion hurt by a player, item given. */
     public boolean reactToEvents = true;
     /** Max events kept per companion memory file. */

@@ -27,6 +27,7 @@ public final class DialogueHud {
         return switch (kind) {
             case DialogueNet.KIND_COMPANION -> 0x7FD4FF;
             case DialogueNet.KIND_VILLAGER -> 0xFFD27F;
+            case DialogueNet.KIND_AMBIENT -> 0xD1BB91;
             case DialogueNet.KIND_PLAYER -> 0xB0B0B0;
             default -> 0x9A9A9A;
         };

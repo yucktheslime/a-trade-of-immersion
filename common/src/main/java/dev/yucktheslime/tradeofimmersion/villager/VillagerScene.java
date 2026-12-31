@@ -19,6 +19,7 @@ public final class VillagerScene {
         ToiConfig cfg=ToiConfig.get();
         if(!cfg.enabled||!cfg.villagerLocalAwareness||!(eventAt.level() instanceof ServerLevel))return;
         int count=0, inspected=0;
+        List<VillagerEntityMCA> witnesses=new ArrayList<>(6);
         if(eventAt instanceof VillagerEntityMCA self&&self.isAlive()&&AiBudget.isActive(self)&&type.equals("attack")){
             NpcMemoryStore.get().event(self.getUUID(),"experienced_"+type,clip(observation,240));count++;
         }
@@ -26,7 +27,9 @@ public final class VillagerScene {
             if(count>=6||inspected++>=18)break;
             if(!AiBudget.isActive(v)||v.isSleeping()||!v.hasLineOfSight(eventAt))continue;
             NpcMemoryStore.get().event(v.getUUID(),"witnessed_"+type,clip(observation,240));count++;
+            witnesses.add(v);
         }
+        if(type.equals("attack")&&!witnesses.isEmpty()) VillageInitiative.witnessedAttack(eventAt,witnesses);
     }
     public record Snapshot(String scene,List<String> observations){
         public String prompt(){

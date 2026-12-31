@@ -48,7 +48,7 @@ public final class GroupTalk {
     private static final GroupJoinPolicy POLICY = new GroupJoinPolicy();
     private static final dev.yucktheslime.tradeofimmersion.ai.TurnFence<UUID> PLAYER_INPUT =
             new dev.yucktheslime.tradeofimmersion.ai.TurnFence<>();
-    public static void newPlayerInput(UUID player) { PLAYER_INPUT.begin(player); }
+    public static void newPlayerInput(UUID player) { PLAYER_INPUT.begin(player); VillageInitiative.notePlayerInput(player); }
     public static long playerInputToken(UUID player) { return PLAYER_INPUT.token(player); }
     public static boolean samePlayerInput(UUID player, long token) { return PLAYER_INPUT.token(player) == token; }
 
@@ -60,6 +60,7 @@ public final class GroupTalk {
     public static void clear() {
         POLICY.clear();
         PLAYER_INPUT.clear();
+        VillageInitiative.clear();
         THINKING.clear();
     }
 

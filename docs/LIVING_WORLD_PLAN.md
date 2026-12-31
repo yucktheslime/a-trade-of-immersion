@@ -40,3 +40,9 @@ These are architectural comparisons, not dependencies or claims of compatibility
 - Compare against up to six recent utterances for that actual speaker/partner. Catch older A–B–A echoes without consuming an extra retry; retain the existing bounded immediate-repeat retry and allow brief natural responses like yes/no.
 - Prompt instructions prioritize the latest topic and a concise clarification over resurrecting an old topic. This applies both locally and in the included Kagrenac server.
 - Existing per-NPC cooldown remains; not every rapidly typed message is accepted. Kagrenac's historical database is NPC/world scoped; no new cross-player repeat lookup or schema migration. Local regression tests and native build precede client conversational testing.
+
+### Local initiative: first deterministic slice
+- A nearby MCA villager can greet a player entering a populated area. It checks MCA hearts, mood-compatible personality and local time, without replacing any native schedules. A witness to a genuine attack may make a short caution/concern remark to a visible player.
+- One local player sample every ten seconds for the entire server; at most eight greeting candidates or the existing six event witnesses. Per-player, per-NPC and overall cooldowns, a five-minute greeting cooldown, and a quiet period after player input. No greeting during queued or running AI work. Skip resting, working, fighting, panicking and hostile NPCs.
+- Ambient text uses a separate dialogue kind; it does not change the last direct conversation target, call another model or voice provider, or modify hearts/AI schedules. Records the actual delivered line only in its recipient's conversation.
+- Config: villagerAmbientInitiative (default true). Turn off independently of witnessed-memory awareness. Requires native client validation for actual appearance and responsiveness.
