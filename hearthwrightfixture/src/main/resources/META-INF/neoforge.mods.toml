@@ -1,0 +1,33 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="All rights reserved"
+[[mods]]
+modId="hearthwright_toi_fixture"
+version="${version}"
+displayName="Dedicated Hearthwright producer test fixture"
+description="Optional event-driven, witnessed integration for supported pack mods."
+[[dependencies.hearthwright_toi_fixture]]
+modId="tradeofimmersion"
+type="required"
+versionRange="[0.6.7,0.7)"
+ordering="AFTER"
+side="BOTH"
+[[dependencies.hearthwright_toi_fixture]]
+modId="tensura"
+type="required"
+versionRange="[0,)"
+ordering="AFTER"
+side="BOTH"
+[[dependencies.hearthwright_toi_fixture]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1,1.21.2)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.hearthwright_toi_fixture]]
+modId="hearthwright_toi_integration"
+type="required"
+versionRange="[0.1.0,0.2)"
+ordering="AFTER"
+side="BOTH"
